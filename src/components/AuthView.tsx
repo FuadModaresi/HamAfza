@@ -1,0 +1,268 @@
+import React, { useState } from 'react';
+import { ArrowLeft, ArrowRight, Globe, ShieldCheck, Ticket, Users } from 'lucide-react';
+import { api } from '../lib/api';
+import { getCopy } from '../shared/i18n';
+import type { Language, UserProfile } from '../shared/types';
+import { BrandLogo } from './BrandLogo';
+
+interface AuthViewProps {
+  lang: Language;
+  pendingInviteCode?: string;
+  onToggleLang: () => void;
+  onAuthenticated: (user: UserProfile) => void;
+  onOpenSuperAdmin: () => void;
+}
+
+export function AuthView({
+  lang,
+  pendingInviteCode = '',
+  onToggleLang,
+  onAuthenticated,
+  onOpenSuperAdmin,
+}: AuthViewProps) {
+  const t = getCopy(lang);
+  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [imgFailed, setImgFailed] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      const res =
+        mode === 'login'
+          ? await api.login(email, password)
+          : await api.register({ name, email, phone, password });
+      onAuthenticated(res.user);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t.errors.generic);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const ArrowIcon = lang === 'fa' ? ArrowLeft : ArrowRight;
+
+  return (
+    <div className="min-h-screen glass-app-bg text-[#171B19] flex flex-col">
+      <header className="w-full max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <BrandLogo lang={lang} />
+        </div>
+        <button
+          type="button"
+          onClick={onToggleLang}
+          className="inline-flex items-center gap-2 min-h-[44px] px-3.5 rounded-xl glass-panel-soft text-sm font-medium text-[#171B19] hover:bg-white/65 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[var(--theme-primary)]"
+        >
+          <Globe className="w-4 h-4 text-[var(--theme-primary)]" aria-hidden="true" />
+          <span>{lang === 'fa' ? t.actions.switchToEn : t.actions.switchToFa}</span>
+        </button>
+      </header>
+
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10 flex items-center">
+        <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:items-stretch">
+          {/* Editorial Hero Panel */}
+          <section className="lg:col-span-6 glass-panel rounded-3xl overflow-hidden flex flex-col justify-between">
+            <div className="p-6 sm:p-8 space-y-4">
+              <p className="text-xs font-medium text-[var(--theme-primary)] tracking-tight">
+                {t.brandTagline}
+              </p>
+              <h1 className="text-2xl sm:text-3xl font-bold leading-snug text-[#171B19] [text-wrap:balance]">
+                {t.auth.heroTitle}
+              </h1>
+              <p className="text-sm sm:text-base text-[#555E59] leading-relaxed">
+                {t.auth.heroSubtitle}
+              </p>
+
+              <div className="pt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[#555E59]">
+                <span className="inline-flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-[var(--theme-primary)]" aria-hidden="true" />
+                  {lang === 'fa' ? 'قرعه‌کشی رمزنگاری‌شده SHA-256' : 'SHA-256 Verifiable Draws'}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Users className="w-4 h-4 text-[var(--theme-primary)]" aria-hidden="true" />
+                  {lang === 'fa' ? 'دعوت اختصاصی برای هر عضو' : 'Unique Per-Member Invites'}
+                </span>
+              </div>
+            </div>
+
+            <div className="relative h-56 sm:h-72 lg:h-80 w-full bg-[var(--theme-surface-muted)] border-t border-[var(--theme-border)]">
+              {!imgFailed ? (
+                <img
+                  src="/src/assets/images/hamafza_hero_editorial_1795698135366.jpg"
+                  alt={lang === 'fa' ? 'نماد شفافیت و همیاری صندوق هم‌افزا' : 'Ham Afza community savings balance scale'}
+                  referrerPolicy="no-referrer"
+                  onError={() => setImgFailed(true)}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <div className="w-full h-full bg-gradient-to-br from-[var(--theme-primary)]/15 via-[var(--theme-surface-muted)] to-[var(--theme-accent)]/15 flex items-center justify-center p-6">
+                  <BrandLogo lang={lang} />
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* Clean Sign In & Registration */}
+          <section className="lg:col-span-6 glass-panel rounded-3xl p-6 sm:p-8 flex flex-col justify-between gap-6">
+            <div className="space-y-5">
+              {pendingInviteCode && (
+                <div className="rounded-2xl border border-[var(--theme-primary)]/30 bg-[var(--theme-primary)]/8 px-4 py-3 flex items-center gap-2.5 text-xs font-medium text-[var(--theme-primary)]">
+                  <Ticket className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    {t.auth.inviteBanner}{' '}
+                    <span className="font-mono-tabular font-bold">({pendingInviteCode})</span>
+                  </span>
+                </div>
+              )}
+
+              {/* Segmented Tabs */}
+              <div
+                role="tablist"
+                aria-label={lang === 'fa' ? 'انتخاب ورود یا ثبت‌نام' : 'Authentication mode'}
+                className="grid grid-cols-2 gap-1 p-1 bg-[var(--theme-surface-alt)] rounded-xl"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === 'login'}
+                  onClick={() => {
+                    setMode('login');
+                    setError(null);
+                  }}
+                  className={`min-h-[44px] rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+                    mode === 'login'
+                      ? 'bg-white text-[#171B19] shadow-xs'
+                      : 'text-[#555E59] hover:text-[#171B19]'
+                  }`}
+                >
+                  {t.auth.loginTab}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === 'register'}
+                  onClick={() => {
+                    setMode('register');
+                    setError(null);
+                  }}
+                  className={`min-h-[44px] rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+                    mode === 'register'
+                      ? 'bg-white text-[#171B19] shadow-xs'
+                      : 'text-[#555E59] hover:text-[#171B19]'
+                  }`}
+                >
+                  {t.auth.registerTab}
+                </button>
+              </div>
+
+              <form onSubmit={handleSubmit} className="space-y-4">
+                {mode === 'register' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label htmlFor="auth-name" className="block text-xs font-medium text-[#404844] mb-1.5">
+                        {t.auth.nameLabel}
+                      </label>
+                      <input
+                        id="auth-name"
+                        type="text"
+                        required
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[#171B19] focus:outline-none focus:border-[var(--theme-primary)] focus:bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="auth-phone" className="block text-xs font-medium text-[#404844] mb-1.5">
+                        {t.auth.phoneLabel}
+                      </label>
+                      <input
+                        id="auth-phone"
+                        type="tel"
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        placeholder="09120000000"
+                        className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[#171B19] font-mono-tabular focus:outline-none focus:border-[var(--theme-primary)] focus:bg-white"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <label htmlFor="auth-email" className="block text-xs font-medium text-[#404844] mb-1.5">
+                    {t.auth.emailLabel}
+                  </label>
+                  <input
+                    id="auth-email"
+                    type="email"
+                    required
+                    dir="ltr"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="name@example.com"
+                    className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[#171B19] text-left focus:outline-none focus:border-[var(--theme-primary)] focus:bg-white"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="auth-password" className="block text-xs font-medium text-[#404844] mb-1.5">
+                    {t.auth.passwordLabel}
+                  </label>
+                  <input
+                    id="auth-password"
+                    type="password"
+                    required
+                    minLength={6}
+                    dir="ltr"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[#171B19] text-left focus:outline-none focus:border-[var(--theme-primary)] focus:bg-white"
+                  />
+                </div>
+
+                {error && (
+                  <div
+                    role="alert"
+                    className="rounded-xl border border-[#DC2626]/30 bg-[#FEF2F2] px-3.5 py-2.5 text-xs font-medium text-[#B91C1C]"
+                  >
+                    {error}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full min-h-[48px] px-4 rounded-xl bg-[var(--theme-primary)] text-white text-sm font-semibold hover:bg-[var(--theme-primary-hover)] disabled:opacity-60 transition-colors flex items-center justify-center gap-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--theme-primary)]"
+                >
+                  <span>{busy ? t.auth.loading : mode === 'login' ? t.actions.signIn : t.actions.register}</span>
+                  <ArrowIcon className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </form>
+            </div>
+
+            <div className="pt-4 border-t border-[var(--theme-border)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <p className="text-xs text-[#555E59] leading-relaxed">
+                {t.auth.roleAfterLoginHint}
+              </p>
+              <button
+                type="button"
+                onClick={onOpenSuperAdmin}
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl text-xs font-medium text-[#555E59] hover:text-[var(--theme-primary)] hover:bg-[var(--theme-surface-soft)] transition-colors shrink-0 self-end sm:self-auto"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-[var(--theme-primary)]" aria-hidden="true" />
+                <span>{t.superAdmin.openButton}</span>
+              </button>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  );
+}

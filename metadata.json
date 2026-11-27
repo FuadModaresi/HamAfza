@@ -1,0 +1,6 @@
+{
+  "name": "هم‌افزا | Ham Afza",
+  "description": "پلتفرم شفاف مدیریت صندوق‌های قرعه‌کشی خانوادگی و دوستانه (ROSCA) با قرعه‌کشی رمزنگاری‌شده و دستیار هوشمند فارسی",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

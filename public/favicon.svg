@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Ham Afza logo">
+  <rect width="64" height="64" rx="16" fill="#0B6E4F" />
+  <path
+    d="M 16.5 25 A 17 17 0 0 1 47.5 25"
+    fill="none"
+    stroke="#F8F7F4"
+    stroke-width="6"
+    stroke-linecap="round"
+  />
+  <path
+    d="M 47.5 39 A 17 17 0 0 1 16.5 39"
+    fill="none"
+    stroke="#F8F7F4"
+    stroke-width="6"
+    stroke-linecap="round"
+  />
+  <path
+    d="M 32 22.5 L 35.2 28.8 L 41.5 32 L 35.2 35.2 L 32 41.5 L 28.8 35.2 L 22.5 32 L 28.8 28.8 Z"
+    fill="#F2B84B"
+  />
+</svg>

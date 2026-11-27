@@ -1,11 +1,45 @@
-<div align="center">
+# هم‌افزا (Ham Afza) — Transparent Digital ROSCA Platform
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Ham Afza is a Persian-first (full RTL with English LTR toggle), mobile-first web platform for managing traditional Iranian rotating savings associations (**صندوق قرعه‌کشی / ROSCA**).
 
-  <h1>Built with AI Studio</h2>
+## Key Capabilities
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+- **Bilingual RTL/LTR Experience**: Persian (Farsi) primary interface with `Vazirmatn` typography and Shamsi dates, plus instant switching to English (`Plus Jakarta Sans`).
+- **Authentication & Multiple Funds**: Password registration/login (`scrypt` salted hashing + `HttpOnly` session cookies), plus one-click seeded demo accounts (`sara@hamafza.ir` as Fund Admin, `reza@hamafza.ir` as Member). Create or join multiple independent funds with custom contribution amount, cadence (monthly/weekly), start date, and capacity.
+- **Invite Codes & Contribution Tracking**: Unique invite codes and shareable `?invite=` links. Members report period payments; fund admins verify receipts individually or in batch, updating pot collection progress in real time.
+- **Cryptographically Fair Lottery**: Uses `crypto.randomInt` exclusively over members who have **not** won in the current cycle. Records each draw atomically with a timestamp, nonce, eligible pool snapshot, and SHA-256 verification digest in permanent history.
+- **Built-in AI Assistant**: Powered server-side by `@google/genai` (`gemini-4-hydrogen`), grounded in live fund state to summarize contributions, list eligible members, and guide newcomers in Persian or English.
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## Seeded Demo Data
 
-</div>
+On first launch, SQLite (`data/hamafza.db`) automatically seeds:
+1. **صندوق خانوادگی بهار** (`BAHAR-2026`): 6 members, 5,000,000 Toman monthly, 2 historical draws recorded, Period 3 active.
+2. **صندوق همکاران فناوری** (`TECH-405`): 4 of 5 members joined (1 open slot for testing invite joins), 2,500,000 Toman weekly.
+
+## Local Development & Verification
+
+```bash
+npm install
+npm run dev
+```
+
+Run unit tests for ROSCA rules:
+
+```bash
+npx --yes tsx --test src/shared/roscaRules.test.ts
+```
+
+Type-check and build for production:
+
+```bash
+npm run lint
+npm run build
+npm start
+```
+
+## Environment Variables
+
+Configure these in `.env` or your hosting provider's Secrets panel (see `.env.example`):
+- `GEMINI_API_KEY`: Required on the server for the AI Assistant (`/api/ai/chat`).
+- `APP_URL`: Public application URL.
+- `SESSION_SECRET` (optional): Secret used for HMAC session token hashing (falls back to a runtime random 256-bit key if omitted).
