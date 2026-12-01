@@ -1720,3 +1720,44 @@ export async function hardDeleteFundById(
     return true;
   });
 }
+
+export async function deleteFundByOwner(params: {
+  fundId: string;
+  adminUserId: string;
+  actorLabel: string;
+}): Promise<
+  | { ok: true; fundName: string }
+  | { ok: false; code: 'NOT_FOUND' | 'FORBIDDEN'; fundName?: string }
+> {
+  const now = new Date().toISOString();
+  return withTransaction(async (tx) => {
+    const fund = await tx.get<{
+      id: string;
+      name: string;
+      admin_id: string;
+      deleted_at: string | null;
+    }>('SELECT id, name, admin_id, deleted_at FROM funds WHERE id = ?', params.fundId);
+
+    if (!fund || fund.deleted_at !== null) {
+      return { ok: false as const, code: 'NOT_FOUND' as const };
+    }
+
+    if (fund.admin_id !== params.adminUserId) {
+      return { ok: false as const, code: 'FORBIDDEN' as const };
+    }
+
+    await tx.run('DELETE FROM funds WHERE id = ?', params.fundId);
+    await tx.run(
+      `INSERT INTO admin_audit_logs (id, action, target_fund_id, target_fund_name, actor_label, reason, created_at)
+       VALUES (?, 'hard_delete', ?, ?, ?, ?, ?)`,
+      `audit-${crypto.randomUUID()}`,
+      fund.id,
+      fund.name,
+      params.actorLabel,
+      'Deleted by fund admin',
+      now
+    );
+
+    return { ok: true as const, fundName: fund.name };
+  });
+}

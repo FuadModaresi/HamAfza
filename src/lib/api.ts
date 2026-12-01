@@ -101,6 +101,12 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  deleteFund: (fundId: string, confirmName: string) =>
+    request<{ ok: boolean }>(`/api/funds/${encodeURIComponent(fundId)}`, {
+      method: 'DELETE',
+      body: JSON.stringify({ confirmName }),
+    }),
+
   joinFund: (inviteCode: string) =>
     request<{ fund: FundDetail }>('/api/funds/join', {
       method: 'POST',

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Award, Check, CheckCircle2, Clock, Disc3, Ticket, UserPlus, Users } from 'lucide-react';
+import { Award, Check, CheckCircle2, Clock, Disc3, Ticket, Trash2, UserPlus, Users } from 'lucide-react';
 import { getCopy } from '../shared/i18n';
 import {
   getLocalDayKey,
@@ -8,6 +8,7 @@ import {
   parseSpinHistory,
 } from '../shared/luckySpinRules';
 import {
+  canAdminDeleteFund,
   computeFundProgress,
   formatCurrency,
   formatDisplayDate,
@@ -28,6 +29,7 @@ interface OverviewSectionProps {
   onConfirmMyPayment: () => Promise<void>;
   onNavigateTab: (tab: ActiveTab) => void;
   onOpenJoinModal: () => void;
+  onRequestDeleteFund?: () => void;
 }
 
 export function OverviewSection({
@@ -39,6 +41,7 @@ export function OverviewSection({
   onConfirmMyPayment,
   onNavigateTab,
   onOpenJoinModal,
+  onRequestDeleteFund,
 }: OverviewSectionProps) {
   const t = getCopy(lang);
 
@@ -96,14 +99,27 @@ export function OverviewSection({
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             {fund.myRole === 'admin' ? (
-              <button
-                type="button"
-                onClick={() => onNavigateTab('payments')}
-                className="inline-flex items-center gap-2 min-h-[44px] px-4 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-xs font-semibold text-[var(--theme-ink)] hover:bg-[var(--theme-surface-alt)] transition-colors whitespace-nowrap"
-              >
-                <UserPlus className="w-4 h-4 text-[var(--theme-primary)]" aria-hidden="true" />
-                <span>{t.dashboard.manageMembersBtn}</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('payments')}
+                  className="inline-flex items-center gap-2 min-h-[44px] px-4 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-xs font-semibold text-[var(--theme-ink)] hover:bg-[var(--theme-surface-alt)] transition-colors whitespace-nowrap"
+                >
+                  <UserPlus className="w-4 h-4 text-[var(--theme-primary)]" aria-hidden="true" />
+                  <span>{t.dashboard.manageMembersBtn}</span>
+                </button>
+                {onRequestDeleteFund && canAdminDeleteFund(fund, user.id, fund.myRole) && (
+                  <button
+                    type="button"
+                    onClick={onRequestDeleteFund}
+                    disabled={busyAction}
+                    className="inline-flex items-center gap-2 min-h-[44px] px-3.5 rounded-xl border border-[var(--theme-danger-border)] bg-[var(--theme-danger-bg)] text-xs font-semibold text-[var(--theme-danger-text)] hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap"
+                  >
+                    <Trash2 className="w-4 h-4" aria-hidden="true" />
+                    <span>{t.actions.deleteFund}</span>
+                  </button>
+                )}
+              </>
             ) : (
               <button
                 type="button"

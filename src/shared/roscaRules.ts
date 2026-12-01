@@ -227,6 +227,22 @@ export function filterSuperAdminFunds(
   });
 }
 
+export const SUPER_ADMIN_EMAIL = 'fuadmodaresirad@gmail.com';
+
+export function isSuperAdminEmail(email: string | null | undefined): boolean {
+  if (typeof email !== 'string') return false;
+  return email.trim().toLowerCase() === SUPER_ADMIN_EMAIL;
+}
+
+export function canAdminDeleteFund(
+  fund: { adminId: string } | null | undefined,
+  userId: string | null | undefined,
+  activeRole: AppRole | null | undefined
+): boolean {
+  if (!fund || !userId) return false;
+  return activeRole === 'admin' && fund.adminId === userId;
+}
+
 export function isValidAppRole(value: unknown): value is AppRole {
   return value === 'admin' || value === 'member';
 }

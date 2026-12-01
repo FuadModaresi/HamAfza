@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
-import { X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { AlertTriangle, X } from 'lucide-react';
 import { getCopy } from '../shared/i18n';
 import {
   caretIndexAfterFormatting,
   formatTomanInput,
+  matchesFundDeleteConfirmation,
   parseTomanInput,
 } from '../shared/roscaRules';
 import type { FundPeriod, Language } from '../shared/types';
@@ -335,6 +336,138 @@ export function JoinFundModal({
               className="min-h-[44px] px-5 rounded-xl bg-[var(--theme-primary)] text-[var(--theme-on-primary)] text-xs font-semibold hover:bg-[var(--theme-primary-hover)] disabled:opacity-60"
             >
               {t.actions.joinFund}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+interface DeleteFundModalProps {
+  lang: Language;
+  fund: { id: string; name: string } | null;
+  onClose: () => void;
+  onConfirmDelete: (fundId: string, confirmName: string) => Promise<void>;
+}
+
+export function DeleteFundModal({
+  lang,
+  fund,
+  onClose,
+  onConfirmDelete,
+}: DeleteFundModalProps) {
+  const t = getCopy(lang);
+  const copy = t.deleteFundModal;
+  const [confirmName, setConfirmName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setConfirmName('');
+    setError(null);
+    setBusy(false);
+  }, [fund?.id]);
+
+  if (!fund) return null;
+
+  const isMatched = matchesFundDeleteConfirmation(confirmName, fund.name);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isMatched) return;
+    setError(null);
+    setBusy(true);
+    try {
+      await onConfirmDelete(fund.id, confirmName);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t.errors.generic);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="delete-fund-title"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
+    >
+      <div className="w-full sm:max-w-md glass-modal rounded-t-3xl sm:rounded-2xl p-6 space-y-4">
+        <div className="sm:hidden w-10 h-1.5 bg-[var(--theme-border-strong)] rounded-full mx-auto -mt-2 mb-1" />
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-10 h-10 rounded-xl bg-[var(--theme-danger-bg)] border border-[var(--theme-danger-border)] text-[var(--theme-danger-text)] flex items-center justify-center shrink-0">
+              <AlertTriangle className="w-5 h-5" aria-hidden="true" />
+            </span>
+            <h2 id="delete-fund-title" className="text-base sm:text-lg font-bold text-[var(--theme-ink)]">
+              {copy.title}
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t.actions.close}
+            className="min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center text-[var(--theme-ink-muted)] hover:bg-[var(--theme-surface-alt)] shrink-0"
+          >
+            <X className="w-5 h-5" aria-hidden="true" />
+          </button>
+        </div>
+
+        <p className="text-xs sm:text-sm text-[var(--theme-ink-muted)] leading-relaxed">
+          {copy.desc}
+        </p>
+
+        <div className="rounded-xl border border-[var(--theme-danger-border)] bg-[var(--theme-danger-bg)] px-3.5 py-2.5 text-xs font-semibold text-[var(--theme-danger-text)]">
+          {fund.name}
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label
+              htmlFor="delete-fund-confirm-input"
+              className="block text-xs font-medium text-[var(--theme-ink-secondary)] mb-1.5"
+            >
+              {copy.confirmLabel}
+            </label>
+            <input
+              id="delete-fund-confirm-input"
+              type="text"
+              required
+              autoComplete="off"
+              value={confirmName}
+              onChange={(e) => setConfirmName(e.target.value)}
+              placeholder={copy.confirmPlaceholder}
+              className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[var(--theme-ink)] focus:outline-none focus:border-[var(--theme-danger-solid)] focus:bg-[var(--theme-surface-card)]"
+            />
+          </div>
+
+          {error && (
+            <div
+              role="alert"
+              className="rounded-xl bg-[var(--theme-danger-bg)] border border-[var(--theme-danger-border)] px-3.5 py-2.5 text-xs text-[var(--theme-danger-text)]"
+            >
+              {error}
+            </div>
+          )}
+
+          <div className="flex items-center justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={busy}
+              className="min-h-[42px] px-4 rounded-xl border border-[var(--theme-border-strong)] text-xs font-semibold text-[var(--theme-ink)] hover:bg-[var(--theme-surface-alt)]"
+            >
+              {t.actions.cancel}
+            </button>
+            <button
+              type="submit"
+              disabled={busy || !isMatched}
+              className="min-h-[42px] px-5 rounded-xl bg-[var(--theme-danger-solid)] text-white text-xs font-semibold hover:bg-[var(--theme-danger-solid-hover)] disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
+            >
+              {busy ? t.actions.deleting : copy.confirmBtn}
             </button>
           </div>
         </form>

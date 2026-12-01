@@ -11,6 +11,7 @@ import {
   createSuperAdminSession,
   createUserRecord,
   createUserSession,
+  deleteFundByOwner,
   deleteSession,
   deleteSuperAdminSession,
   ensureDbReady,
@@ -43,6 +44,7 @@ import { generateAssistantReplyStream } from './ai.ts';
 import {
   buildLotteryCommitmentPayload,
   getEligibleCandidates,
+  isSuperAdminEmail,
   isValidAppRole,
   matchesFundDeleteConfirmation,
   resolveDrawSelection,
@@ -191,7 +193,30 @@ function requireMemberRole(req: AuthedRequest, res: Response, next: NextFunction
   next();
 }
 
+function requireAllowedSuperAdminUser(
+  req: AuthedRequest,
+  res: Response,
+  next: NextFunction
+): void {
+  if (!req.user || !isSuperAdminEmail(req.user.email)) {
+    clearSuperAdminCookie(res);
+    res.status(403).json({
+      error: 'دسترسی مدیریت کل پلتفرم فقط برای حساب مجاز پلتفرم فعال است.',
+    });
+    return;
+  }
+  next();
+}
+
 const requireSuperAdmin = asyncHandler<AuthedRequest>(async (req, res, next) => {
+  if (!req.user || !isSuperAdminEmail(req.user.email)) {
+    clearSuperAdminCookie(res);
+    res.status(403).json({
+      error: 'دسترسی مدیریت کل پلتفرم فقط برای حساب مجاز پلتفرم فعال است.',
+    });
+    return;
+  }
+
   const cookies = parseCookies(req.headers.cookie);
   const rawToken = cookies[SUPER_ADMIN_COOKIE_NAME];
   if (!rawToken) {
@@ -406,8 +431,11 @@ export function createApiRouter() {
     asyncHandler<AuthedRequest>(async (req, res) => {
       const cookies = parseCookies(req.headers.cookie);
       const rawToken = cookies[SESSION_COOKIE_NAME];
+      const superToken = cookies[SUPER_ADMIN_COOKIE_NAME];
       if (rawToken) await deleteSession(rawToken);
+      if (superToken) await deleteSuperAdminSession(superToken);
       clearSessionCookie(res);
+      clearSuperAdminCookie(res);
       res.json({ ok: true });
     })
   );
@@ -486,6 +514,55 @@ export function createApiRouter() {
       });
 
       res.status(201).json({ fund });
+    })
+  );
+
+  router.delete(
+    '/funds/:id',
+    requireAuth,
+    requireAdminRole,
+    asyncHandler<AuthedRequest>(async (req, res) => {
+      const fundId = String(req.params.id || '');
+      const { confirmName } = req.body ?? {};
+      const cleanConfirmName = typeof confirmName === 'string' ? confirmName : '';
+
+      const existing = await getFundSummaryForSuperAdmin(fundId);
+      if (!existing || existing.deleted_at !== null) {
+        res.status(404).json({ error: 'صندوق مورد نظر یافت نشد.' });
+        return;
+      }
+
+      const detail = await getFundDetailForUser(fundId, req.user!.id, 'admin');
+      if (!detail || detail.adminId !== req.user!.id) {
+        res.status(403).json({ error: 'فقط سازنده این صندوق مجاز به حذف آن است.' });
+        return;
+      }
+
+      if (!matchesFundDeleteConfirmation(cleanConfirmName, existing.name)) {
+        res.status(400).json({ error: 'نام واردشده با نام دقیق صندوق مطابقت ندارد.' });
+        return;
+      }
+
+      const actorLabel = `${req.user!.name} (${req.user!.email})`;
+      const result = await deleteFundByOwner({
+        fundId,
+        adminUserId: req.user!.id,
+        actorLabel,
+      });
+
+      if (!result.ok) {
+        res
+          .status(result.code === 'FORBIDDEN' ? 403 : 404)
+          .json({
+            error:
+              result.code === 'FORBIDDEN'
+                ? 'فقط سازنده این صندوق مجاز به حذف آن است.'
+                : 'صندوق مورد نظر یافت نشد.',
+          });
+        return;
+      }
+
+      res.json({ ok: true });
     })
   );
 
@@ -930,10 +1007,12 @@ export function createApiRouter() {
     })
   );
 
-  // --- Platform Super Admin Routes ---
+  // --- Platform Super Admin Routes (strictly restricted to authorized super admin email) ---
   router.get(
     '/super-admin/status',
-    asyncHandler(async (req, res) => {
+    requireAuth,
+    requireAllowedSuperAdminUser,
+    asyncHandler<AuthedRequest>(async (req, res) => {
       const config = await getSuperAdminConfigState();
       const cookies = parseCookies(req.headers.cookie);
       const rawToken = cookies[SUPER_ADMIN_COOKIE_NAME];
@@ -950,10 +1029,12 @@ export function createApiRouter() {
 
   router.post(
     '/super-admin/claim',
-    asyncHandler(async (req, res) => {
+    requireAuth,
+    requireAllowedSuperAdminUser,
+    asyncHandler<AuthedRequest>(async (req, res) => {
       const { passcode } = req.body ?? {};
       const cleanPasscode = typeof passcode === 'string' ? passcode.trim() : '';
-      const actorLabel = await resolveActorLabel(req);
+      const actorLabel = `${req.user!.name} (${req.user!.email})`;
       const result = await claimSuperAdminPasscode(cleanPasscode, actorLabel);
 
       if (!result.ok) {
@@ -981,7 +1062,9 @@ export function createApiRouter() {
 
   router.post(
     '/super-admin/login',
-    asyncHandler(async (req, res) => {
+    requireAuth,
+    requireAllowedSuperAdminUser,
+    asyncHandler<AuthedRequest>(async (req, res) => {
       const { passcode } = req.body ?? {};
       const cleanPasscode = typeof passcode === 'string' ? passcode : '';
       const config = await getSuperAdminConfigState();
@@ -996,7 +1079,7 @@ export function createApiRouter() {
         return;
       }
 
-      const actorLabel = await resolveActorLabel(req);
+      const actorLabel = `${req.user!.name} (${req.user!.email})`;
       const { rawToken } = await createSuperAdminSession(actorLabel);
       setSuperAdminCookie(res, rawToken);
       res.json({
@@ -1011,7 +1094,9 @@ export function createApiRouter() {
 
   router.post(
     '/super-admin/lock',
-    asyncHandler(async (req, res) => {
+    requireAuth,
+    requireAllowedSuperAdminUser,
+    asyncHandler<AuthedRequest>(async (req, res) => {
       const cookies = parseCookies(req.headers.cookie);
       const rawToken = cookies[SUPER_ADMIN_COOKIE_NAME];
       if (rawToken) await deleteSuperAdminSession(rawToken);
@@ -1028,6 +1113,7 @@ export function createApiRouter() {
 
   router.get(
     '/super-admin/funds',
+    requireAuth,
     requireSuperAdmin,
     asyncHandler<AuthedRequest>(async (_req, res) => {
       res.json({
@@ -1039,6 +1125,7 @@ export function createApiRouter() {
 
   router.delete(
     '/super-admin/funds/:id',
+    requireAuth,
     requireSuperAdmin,
     asyncHandler<AuthedRequest>(async (req, res) => {
       const fundId = String(req.params.id || '');
@@ -1081,6 +1168,7 @@ export function createApiRouter() {
 
   router.post(
     '/super-admin/funds/:id/restore',
+    requireAuth,
     requireSuperAdmin,
     asyncHandler<AuthedRequest>(async (req, res) => {
       const fundId = String(req.params.id || '');

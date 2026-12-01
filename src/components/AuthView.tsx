@@ -10,7 +10,6 @@ interface AuthViewProps {
   pendingInviteCode?: string;
   onToggleLang: () => void;
   onAuthenticated: (user: UserProfile) => void;
-  onOpenSuperAdmin: () => void;
 }
 
 export function AuthView({
@@ -18,7 +17,6 @@ export function AuthView({
   pendingInviteCode = '',
   onToggleLang,
   onAuthenticated,
-  onOpenSuperAdmin,
 }: AuthViewProps) {
   const t = getCopy(lang);
   const [mode, setMode] = useState<'login' | 'register'>('login');
@@ -247,18 +245,10 @@ export function AuthView({
               </form>
             </div>
 
-            <div className="pt-4 border-t border-[var(--theme-border)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="pt-4 border-t border-[var(--theme-border)]">
               <p className="text-xs text-[var(--theme-ink-muted)] leading-relaxed">
                 {t.auth.roleAfterLoginHint}
               </p>
-              <button
-                type="button"
-                onClick={onOpenSuperAdmin}
-                className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl text-xs font-medium text-[var(--theme-ink-muted)] hover:text-[var(--theme-primary)] hover:bg-[var(--theme-surface-soft)] transition-colors shrink-0 self-end sm:self-auto"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-[var(--theme-primary)]" aria-hidden="true" />
-                <span>{t.superAdmin.openButton}</span>
-              </button>
             </div>
           </section>
         </div>

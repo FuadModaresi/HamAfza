@@ -8,12 +8,19 @@ import {
   Shield,
   ShieldCheck,
   Ticket,
+  Trash2,
   Users,
   Wallet,
 } from 'lucide-react';
 import { api } from './lib/api';
 import { getCopy } from './shared/i18n';
-import { formatCurrency, formatNumber, normalizeInviteCode } from './shared/roscaRules';
+import {
+  canAdminDeleteFund,
+  formatCurrency,
+  formatNumber,
+  isSuperAdminEmail,
+  normalizeInviteCode,
+} from './shared/roscaRules';
 import { DEFAULT_THEME_ID, getThemeDefinition, resolveThemePreset } from './shared/themes';
 import type {
   AppRole,
@@ -35,7 +42,7 @@ import { LotterySection } from './components/LotterySection';
 import { LuckySpinSection } from './components/LuckySpinSection';
 // Assistant section is temporarily hidden from the UI (component and backend /api/ai/chat remain preserved for future re-enable).
 // import { AiAssistantSection } from './components/AiAssistantSection';
-import { CreateFundModal, JoinFundModal } from './components/FundModals';
+import { CreateFundModal, DeleteFundModal, JoinFundModal } from './components/FundModals';
 import { ProfileModal } from './components/ProfileModal';
 import { SuperAdminConsole } from './components/SuperAdminConsole';
 import { ThemePalettePicker } from './components/ThemePalettePicker';
@@ -66,8 +73,11 @@ export default function App() {
   const [joinOpen, setJoinOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [superAdminOpen, setSuperAdminOpen] = useState(false);
+  const [deleteFundTarget, setDeleteFundTarget] = useState<{ id: string; name: string } | null>(null);
   const [pendingInviteCode, setPendingInviteCode] = useState('');
   const [lastDrawResult, setLastDrawResult] = useState<DrawRecord | null>(null);
+
+  const canAccessSuperAdmin = isSuperAdminEmail(user?.email);
 
   const t = getCopy(lang);
 
@@ -238,6 +248,8 @@ export default function App() {
     setLastDrawResult(null);
     setCreateOpen(false);
     setJoinOpen(false);
+    setDeleteFundTarget(null);
+    setSuperAdminOpen(false);
   };
 
   const handleCreateFund = async (payload: {
@@ -253,6 +265,14 @@ export default function App() {
     setSelectedFundId(res.fund.id);
     const listRes = await api.listFunds();
     setFunds(listRes.funds);
+    setActiveTab('overview');
+  };
+
+  const handleDeleteFund = async (fundId: string, confirmName: string) => {
+    await api.deleteFund(fundId, confirmName);
+    setLastDrawResult(null);
+    const nextPreferredId = selectedFundId === fundId ? null : selectedFundId;
+    await refreshFunds(nextPreferredId);
     setActiveTab('overview');
   };
 
@@ -426,20 +446,12 @@ export default function App() {
 
   if (!user) {
     return (
-      <>
-        <AuthView
-          lang={lang}
-          pendingInviteCode={pendingInviteCode}
-          onToggleLang={() => setLang((prev) => (prev === 'fa' ? 'en' : 'fa'))}
-          onAuthenticated={handleAuthenticated}
-          onOpenSuperAdmin={() => setSuperAdminOpen(true)}
-        />
-        <SuperAdminConsole
-          lang={lang}
-          open={superAdminOpen}
-          onClose={() => setSuperAdminOpen(false)}
-        />
-      </>
+      <AuthView
+        lang={lang}
+        pendingInviteCode={pendingInviteCode}
+        onToggleLang={() => setLang((prev) => (prev === 'fa' ? 'en' : 'fa'))}
+        onAuthenticated={handleAuthenticated}
+      />
     );
   }
 
@@ -522,36 +534,52 @@ export default function App() {
                   {funds.map((f) => {
                     const active = f.id === selectedFundId;
                     const fillPct = f.maxMembers > 0 ? Math.min(100, Math.round((f.memberCount / f.maxMembers) * 100)) : 0;
+                    const canDelete = canAdminDeleteFund(f, user.id, activeRole);
                     return (
-                      <button
+                      <div
                         key={f.id}
-                        type="button"
-                        onClick={() => handleSelectFund(f.id)}
-                        className={`w-full text-start p-3 rounded-xl border transition-all ${
+                        className={`flex items-stretch gap-1.5 rounded-xl border transition-all ${
                           active
                             ? 'bg-[var(--theme-primary)]/10 border-[var(--theme-primary)]/45 text-[var(--theme-ink)] shadow-xs'
                             : 'bg-[var(--theme-surface-soft)] border-[var(--theme-border)]/60 hover:border-[var(--theme-border-strong)] text-[var(--theme-ink-secondary)]'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-sm font-semibold truncate">{f.name}</p>
-                          <span className="text-[11px] font-medium text-[var(--theme-ink-muted)] tabular-nums shrink-0">
-                            {formatNumber(f.memberCount, lang)}/{formatNumber(f.maxMembers, lang)}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-[var(--theme-ink-muted)] mt-0.5 tabular-nums">
-                          {formatCurrency(f.contributionAmount, lang)} · {t.dashboard.periodLabel}{' '}
-                          {formatNumber(f.currentPeriod, lang)}
-                        </p>
-                        <div className="mt-2 h-1 w-full rounded-full bg-[var(--theme-surface-muted)] overflow-hidden">
-                          <div
-                            className={`h-full rounded-full transition-all ${
-                              active ? 'bg-[var(--theme-primary)]' : 'bg-[var(--theme-ink-subtle)]/50'
-                            }`}
-                            style={{ width: `${fillPct}%` }}
-                          />
-                        </div>
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectFund(f.id)}
+                          className="flex-1 min-w-0 text-start p-3 rounded-xl focus-visible:outline-2 focus-visible:outline-[var(--theme-primary)]"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-sm font-semibold truncate">{f.name}</p>
+                            <span className="text-[11px] font-medium text-[var(--theme-ink-muted)] tabular-nums shrink-0">
+                              {formatNumber(f.memberCount, lang)}/{formatNumber(f.maxMembers, lang)}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-[var(--theme-ink-muted)] mt-0.5 tabular-nums">
+                            {formatCurrency(f.contributionAmount, lang)} · {t.dashboard.periodLabel}{' '}
+                            {formatNumber(f.currentPeriod, lang)}
+                          </p>
+                          <div className="mt-2 h-1 w-full rounded-full bg-[var(--theme-surface-muted)] overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all ${
+                                active ? 'bg-[var(--theme-primary)]' : 'bg-[var(--theme-ink-subtle)]/50'
+                              }`}
+                              style={{ width: `${fillPct}%` }}
+                            />
+                          </div>
+                        </button>
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => setDeleteFundTarget({ id: f.id, name: f.name })}
+                            aria-label={`${t.actions.deleteFund} ${f.name}`}
+                            title={t.actions.deleteFund}
+                            className="shrink-0 w-9 flex items-center justify-center rounded-xl text-[var(--theme-ink-subtle)] hover:text-[var(--theme-danger-text)] hover:bg-[var(--theme-danger-bg)] transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
                     );
                   })}
                 </div>
@@ -620,14 +648,16 @@ export default function App() {
               </div>
 
               <div className="pt-2.5 border-t border-[var(--theme-surface-muted)] space-y-2">
-                <button
-                  type="button"
-                  onClick={() => setSuperAdminOpen(true)}
-                  className="w-full inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-card)] text-xs font-semibold text-[var(--theme-ink)] hover:bg-[var(--theme-surface-alt)] transition-colors whitespace-nowrap"
-                >
-                  <ShieldCheck className="w-3.5 h-3.5 text-[var(--theme-primary)]" aria-hidden="true" />
-                  <span>{t.superAdmin.openButton}</span>
-                </button>
+                {canAccessSuperAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setSuperAdminOpen(true)}
+                    className="w-full inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-card)] text-xs font-semibold text-[var(--theme-ink)] hover:bg-[var(--theme-surface-alt)] transition-colors whitespace-nowrap"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5 text-[var(--theme-primary)]" aria-hidden="true" />
+                    <span>{t.superAdmin.openButton}</span>
+                  </button>
+                )}
 
                 <div className="flex items-center justify-between gap-2">
                   <button
@@ -690,14 +720,16 @@ export default function App() {
                       : t.roleSelect.currentRoleMember}
                   </span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setSuperAdminOpen(true)}
-                  aria-label={t.superAdmin.openButton}
-                  className="min-w-[38px] min-h-[38px] rounded-lg border border-[var(--theme-border-strong)] flex items-center justify-center text-[var(--theme-primary)] hover:bg-[var(--theme-surface-soft)]"
-                >
-                  <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-                </button>
+                {canAccessSuperAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setSuperAdminOpen(true)}
+                    aria-label={t.superAdmin.openButton}
+                    className="min-w-[38px] min-h-[38px] rounded-lg border border-[var(--theme-border-strong)] flex items-center justify-center text-[var(--theme-primary)] hover:bg-[var(--theme-surface-soft)]"
+                  >
+                    <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setLang((prev) => (prev === 'fa' ? 'en' : 'fa'))}
@@ -825,6 +857,9 @@ export default function App() {
                 onConfirmMyPayment={handleConfirmMyPayment}
                 onNavigateTab={setActiveTab}
                 onOpenJoinModal={() => setJoinOpen(true)}
+                onRequestDeleteFund={() =>
+                  setDeleteFundTarget({ id: selectedFund.id, name: selectedFund.name })
+                }
               />
             ) : activeTab === 'payments' ? (
               <MembersPaymentsSection
@@ -887,12 +922,21 @@ export default function App() {
         onSave={handleSaveProfile}
       />
 
-      <SuperAdminConsole
+      <DeleteFundModal
         lang={lang}
-        open={superAdminOpen}
-        onClose={() => setSuperAdminOpen(false)}
-        onFundsChanged={() => refreshFunds(selectedFundId)}
+        fund={deleteFundTarget}
+        onClose={() => setDeleteFundTarget(null)}
+        onConfirmDelete={handleDeleteFund}
       />
+
+      {canAccessSuperAdmin && (
+        <SuperAdminConsole
+          lang={lang}
+          open={superAdminOpen}
+          onClose={() => setSuperAdminOpen(false)}
+          onFundsChanged={() => refreshFunds(selectedFundId)}
+        />
+      )}
     </div>
   );
 }

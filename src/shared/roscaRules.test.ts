@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildLotteryCommitmentPayload,
+  canAdminDeleteFund,
   canManageFundMembers,
   canViewFundInRole,
   caretIndexAfterFormatting,
@@ -12,11 +13,13 @@ import {
   formatCurrency,
   formatTomanInput,
   getEligibleCandidates,
+  isSuperAdminEmail,
   isValidAppRole,
   matchesFundDeleteConfirmation,
   normalizeInviteCode,
   parseTomanInput,
   resolveDrawSelection,
+  SUPER_ADMIN_EMAIL,
   toPersianDigits,
 } from './roscaRules';
 import {
@@ -405,4 +408,19 @@ test('parseTomanInput, formatTomanInput, and caretIndexAfterFormatting format 3-
   assert.equal(caretIndexAfterFormatting('35,00', '350,000'), 5);
   assert.equal(caretIndexAfterFormatting('3,500,000', '3,500,000'), 9);
   assert.equal(caretIndexAfterFormatting('', '3,000,000'), 0);
+});
+
+test('isSuperAdminEmail restricts super admin strictly to designated Gmail and canAdminDeleteFund enforces ownership', () => {
+  assert.equal(SUPER_ADMIN_EMAIL, 'fuadmodaresirad@gmail.com');
+  assert.equal(isSuperAdminEmail('fuadmodaresirad@gmail.com'), true);
+  assert.equal(isSuperAdminEmail('  FUADMODARESIRAD@GMAIL.COM  '), true);
+  assert.equal(isSuperAdminEmail('other@gmail.com'), false);
+  assert.equal(isSuperAdminEmail(''), false);
+  assert.equal(isSuperAdminEmail(null), false);
+
+  assert.equal(canAdminDeleteFund({ adminId: 'user-1' }, 'user-1', 'admin'), true);
+  assert.equal(canAdminDeleteFund({ adminId: 'user-1' }, 'user-2', 'admin'), false);
+  assert.equal(canAdminDeleteFund({ adminId: 'user-1' }, 'user-1', 'member'), false);
+  assert.equal(canAdminDeleteFund({ adminId: 'user-1' }, 'user-1', null), false);
+  assert.equal(canAdminDeleteFund(null, 'user-1', 'admin'), false);
 });
