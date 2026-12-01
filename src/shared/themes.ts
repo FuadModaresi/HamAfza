@@ -138,7 +138,7 @@ export const THEME_PRESETS: readonly ThemePresetDefinition[] = [
   },
   {
     id: 'sunrise',
-    nameFa: 'شفق رزگلد',
+    nameFa: 'شفق گل رز',
     nameEn: 'Rose Mulberry',
     isDark: false,
     primaryHex: '#8E2A5B',

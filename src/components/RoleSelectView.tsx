@@ -44,7 +44,7 @@ export function RoleSelectView({
   return (
     <div className="min-h-screen glass-app-bg text-[var(--theme-ink)] flex flex-col">
       <header className="w-full max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-        <BrandLogo lang={lang} />
+        <BrandLogo lang={lang} animated3d />
 
         <div className="flex items-center gap-2 shrink-0">
           <button
