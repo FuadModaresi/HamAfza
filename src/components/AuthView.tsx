@@ -50,7 +50,7 @@ export function AuthView({
   const ArrowIcon = lang === 'fa' ? ArrowLeft : ArrowRight;
 
   return (
-    <div className="min-h-screen glass-app-bg text-[#171B19] flex flex-col">
+    <div className="min-h-screen glass-app-bg text-[var(--theme-ink)] flex flex-col">
       <header className="w-full max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <BrandLogo lang={lang} />
@@ -58,7 +58,7 @@ export function AuthView({
         <button
           type="button"
           onClick={onToggleLang}
-          className="inline-flex items-center gap-2 min-h-[44px] px-3.5 rounded-xl glass-panel-soft text-sm font-medium text-[#171B19] hover:bg-white/65 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[var(--theme-primary)]"
+          className="inline-flex items-center gap-2 min-h-[44px] px-3.5 rounded-xl glass-panel-soft text-sm font-medium text-[var(--theme-ink)] hover:bg-[var(--theme-surface-alt)] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[var(--theme-primary)]"
         >
           <Globe className="w-4 h-4 text-[var(--theme-primary)]" aria-hidden="true" />
           <span>{lang === 'fa' ? t.actions.switchToEn : t.actions.switchToFa}</span>
@@ -73,14 +73,14 @@ export function AuthView({
               <p className="text-xs font-medium text-[var(--theme-primary)] tracking-tight">
                 {t.brandTagline}
               </p>
-              <h1 className="text-2xl sm:text-3xl font-bold leading-snug text-[#171B19] [text-wrap:balance]">
+              <h1 className="text-2xl sm:text-3xl font-bold leading-snug text-[var(--theme-ink)] [text-wrap:balance]">
                 {t.auth.heroTitle}
               </h1>
-              <p className="text-sm sm:text-base text-[#555E59] leading-relaxed">
+              <p className="text-sm sm:text-base text-[var(--theme-ink-muted)] leading-relaxed">
                 {t.auth.heroSubtitle}
               </p>
 
-              <div className="pt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[#555E59]">
+              <div className="pt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[var(--theme-ink-muted)]">
                 <span className="inline-flex items-center gap-1.5">
                   <ShieldCheck className="w-4 h-4 text-[var(--theme-primary)]" aria-hidden="true" />
                   {lang === 'fa' ? 'قرعه‌کشی رمزنگاری‌شده SHA-256' : 'SHA-256 Verifiable Draws'}
@@ -139,8 +139,8 @@ export function AuthView({
                   }}
                   className={`min-h-[44px] rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
                     mode === 'login'
-                      ? 'bg-white text-[#171B19] shadow-xs'
-                      : 'text-[#555E59] hover:text-[#171B19]'
+                      ? 'bg-[var(--theme-surface-card)] text-[var(--theme-ink)] shadow-xs'
+                      : 'text-[var(--theme-ink-muted)] hover:text-[var(--theme-ink)]'
                   }`}
                 >
                   {t.auth.loginTab}
@@ -155,8 +155,8 @@ export function AuthView({
                   }}
                   className={`min-h-[44px] rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
                     mode === 'register'
-                      ? 'bg-white text-[#171B19] shadow-xs'
-                      : 'text-[#555E59] hover:text-[#171B19]'
+                      ? 'bg-[var(--theme-surface-card)] text-[var(--theme-ink)] shadow-xs'
+                      : 'text-[var(--theme-ink-muted)] hover:text-[var(--theme-ink)]'
                   }`}
                 >
                   {t.auth.registerTab}
@@ -167,7 +167,7 @@ export function AuthView({
                 {mode === 'register' && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label htmlFor="auth-name" className="block text-xs font-medium text-[#404844] mb-1.5">
+                      <label htmlFor="auth-name" className="block text-xs font-medium text-[var(--theme-ink-secondary)] mb-1.5">
                         {t.auth.nameLabel}
                       </label>
                       <input
@@ -176,11 +176,11 @@ export function AuthView({
                         required
                         value={name}
                         onChange={(e) => setName(e.target.value)}
-                        className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[#171B19] focus:outline-none focus:border-[var(--theme-primary)] focus:bg-white"
+                        className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[var(--theme-ink)] focus:outline-none focus:border-[var(--theme-primary)] focus:bg-[var(--theme-surface-card)]"
                       />
                     </div>
                     <div>
-                      <label htmlFor="auth-phone" className="block text-xs font-medium text-[#404844] mb-1.5">
+                      <label htmlFor="auth-phone" className="block text-xs font-medium text-[var(--theme-ink-secondary)] mb-1.5">
                         {t.auth.phoneLabel}
                       </label>
                       <input
@@ -189,14 +189,14 @@ export function AuthView({
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
                         placeholder="09120000000"
-                        className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[#171B19] font-mono-tabular focus:outline-none focus:border-[var(--theme-primary)] focus:bg-white"
+                        className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[var(--theme-ink)] font-mono-tabular focus:outline-none focus:border-[var(--theme-primary)] focus:bg-[var(--theme-surface-card)]"
                       />
                     </div>
                   </div>
                 )}
 
                 <div>
-                  <label htmlFor="auth-email" className="block text-xs font-medium text-[#404844] mb-1.5">
+                  <label htmlFor="auth-email" className="block text-xs font-medium text-[var(--theme-ink-secondary)] mb-1.5">
                     {t.auth.emailLabel}
                   </label>
                   <input
@@ -207,12 +207,12 @@ export function AuthView({
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="name@example.com"
-                    className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[#171B19] text-left focus:outline-none focus:border-[var(--theme-primary)] focus:bg-white"
+                    className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[var(--theme-ink)] text-left focus:outline-none focus:border-[var(--theme-primary)] focus:bg-[var(--theme-surface-card)]"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="auth-password" className="block text-xs font-medium text-[#404844] mb-1.5">
+                  <label htmlFor="auth-password" className="block text-xs font-medium text-[var(--theme-ink-secondary)] mb-1.5">
                     {t.auth.passwordLabel}
                   </label>
                   <input
@@ -223,14 +223,14 @@ export function AuthView({
                     dir="ltr"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[#171B19] text-left focus:outline-none focus:border-[var(--theme-primary)] focus:bg-white"
+                    className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[var(--theme-ink)] text-left focus:outline-none focus:border-[var(--theme-primary)] focus:bg-[var(--theme-surface-card)]"
                   />
                 </div>
 
                 {error && (
                   <div
                     role="alert"
-                    className="rounded-xl border border-[#DC2626]/30 bg-[#FEF2F2] px-3.5 py-2.5 text-xs font-medium text-[#B91C1C]"
+                    className="rounded-xl border border-[var(--theme-danger-border)] bg-[var(--theme-danger-bg)] px-3.5 py-2.5 text-xs font-medium text-[var(--theme-danger-text)]"
                   >
                     {error}
                   </div>
@@ -239,7 +239,7 @@ export function AuthView({
                 <button
                   type="submit"
                   disabled={busy}
-                  className="w-full min-h-[48px] px-4 rounded-xl bg-[var(--theme-primary)] text-white text-sm font-semibold hover:bg-[var(--theme-primary-hover)] disabled:opacity-60 transition-colors flex items-center justify-center gap-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--theme-primary)]"
+                  className="w-full min-h-[48px] px-4 rounded-xl bg-[var(--theme-primary)] text-[var(--theme-on-primary)] text-sm font-semibold hover:bg-[var(--theme-primary-hover)] disabled:opacity-60 transition-colors flex items-center justify-center gap-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--theme-primary)]"
                 >
                   <span>{busy ? t.auth.loading : mode === 'login' ? t.actions.signIn : t.actions.register}</span>
                   <ArrowIcon className="w-4 h-4" aria-hidden="true" />
@@ -248,13 +248,13 @@ export function AuthView({
             </div>
 
             <div className="pt-4 border-t border-[var(--theme-border)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-              <p className="text-xs text-[#555E59] leading-relaxed">
+              <p className="text-xs text-[var(--theme-ink-muted)] leading-relaxed">
                 {t.auth.roleAfterLoginHint}
               </p>
               <button
                 type="button"
                 onClick={onOpenSuperAdmin}
-                className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl text-xs font-medium text-[#555E59] hover:text-[var(--theme-primary)] hover:bg-[var(--theme-surface-soft)] transition-colors shrink-0 self-end sm:self-auto"
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl text-xs font-medium text-[var(--theme-ink-muted)] hover:text-[var(--theme-primary)] hover:bg-[var(--theme-surface-soft)] transition-colors shrink-0 self-end sm:self-auto"
               >
                 <ShieldCheck className="w-3.5 h-3.5 text-[var(--theme-primary)]" aria-hidden="true" />
                 <span>{t.superAdmin.openButton}</span>

@@ -232,18 +232,25 @@ test('filterSuperAdminFunds filters by archive status and search query', () => {
   );
 });
 
-test('THEME_PRESETS defines 5 distinct themes and validates/resolves presets safely', () => {
-  assert.equal(THEME_PRESETS.length, 5);
+test('THEME_PRESETS defines 6 distinct themes (5 light + 1 dark obsidian) and validates/resolves presets safely', () => {
+  assert.equal(THEME_PRESETS.length, 6);
   const ids = new Set(THEME_PRESETS.map((p) => p.id));
-  assert.equal(ids.size, 5);
+  assert.equal(ids.size, 6);
   for (const preset of THEME_PRESETS) {
     assert.equal(isValidThemePreset(preset.id), true);
     assert.match(preset.primaryHex, /^#[0-9A-F]{6}$/i);
+    assert.match(preset.onPrimaryHex, /^#[0-9A-F]{6}$/i);
     assert.match(preset.accentHex, /^#[0-9A-F]{6}$/i);
+    assert.match(preset.inkHex, /^#[0-9A-F]{6}$/i);
     assert.equal(getThemeDefinition(preset.id).id, preset.id);
   }
+  assert.equal(DEFAULT_THEME_ID, 'obsidian');
+  assert.equal(getThemeDefinition('obsidian').isDark, true);
+  assert.equal(getThemeDefinition('forest').isDark, false);
+  assert.equal(getThemeDefinition('forest').nameFa, 'کاخ زمرد');
   assert.equal(isValidThemePreset('unknown_theme'), false);
   assert.equal(resolveThemePreset('sunset'), 'sunset');
+  assert.equal(resolveThemePreset('obsidian'), 'obsidian');
   assert.equal(resolveThemePreset('invalid'), DEFAULT_THEME_ID);
 });
 

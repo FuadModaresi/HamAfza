@@ -2,7 +2,7 @@ export type Language = 'fa' | 'en';
 
 export type AppRole = 'admin' | 'member';
 
-export type ThemePresetId = 'forest' | 'sunset' | 'loyalty' | 'golden_age' | 'sunrise';
+export type ThemePresetId = 'forest' | 'loyalty' | 'sunset' | 'golden_age' | 'sunrise' | 'obsidian';
 
 export type FundPeriod = 'monthly' | 'weekly';
 

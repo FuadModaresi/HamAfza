@@ -418,7 +418,7 @@ export default function App() {
           <div className="flex justify-center">
             <BrandLogo lang={lang} />
           </div>
-          <p className="text-xs text-[#555E59]">{t.auth.loading}</p>
+          <p className="text-xs text-[var(--theme-ink-muted)]">{t.auth.loading}</p>
         </div>
       </div>
     );
@@ -470,7 +470,7 @@ export default function App() {
   const nextRole: AppRole = activeRole === 'admin' ? 'member' : 'admin';
 
   return (
-    <div className="min-h-screen glass-app-bg text-[#171B19] pb-24 md:pb-10">
+    <div className="min-h-screen glass-app-bg text-[var(--theme-ink)] pb-24 md:pb-10">
       <TopBar
         lang={lang}
         activeRole={activeRole}
@@ -483,11 +483,11 @@ export default function App() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
           {/* Desktop Sidebar */}
-          <aside className="hidden md:flex md:col-span-4 lg:col-span-3 flex-col gap-5 sticky top-24">
+          <aside className="hidden md:flex md:col-span-4 lg:col-span-3 flex-col gap-4 sticky top-24">
             {/* Funds Switcher */}
             <section className="glass-panel rounded-2xl p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-xs font-semibold text-[#555E59]">
+                <h2 className="text-xs font-semibold text-[var(--theme-ink-muted)]">
                   {activeRole === 'admin'
                     ? t.dashboard.adminFundsTitle
                     : t.dashboard.memberFundsTitle}
@@ -512,31 +512,45 @@ export default function App() {
               </div>
 
               {funds.length === 0 ? (
-                <p className="text-xs text-[#6B736E] py-2">
+                <p className="text-xs text-[var(--theme-ink-subtle)] py-2">
                   {activeRole === 'admin'
                     ? t.dashboard.noFundsAdminTitle
                     : t.dashboard.noFundsMemberTitle}
                 </p>
               ) : (
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                   {funds.map((f) => {
                     const active = f.id === selectedFundId;
+                    const fillPct = f.maxMembers > 0 ? Math.min(100, Math.round((f.memberCount / f.maxMembers) * 100)) : 0;
                     return (
                       <button
                         key={f.id}
                         type="button"
                         onClick={() => handleSelectFund(f.id)}
-                        className={`w-full text-start p-3 rounded-xl border transition-colors ${
+                        className={`w-full text-start p-3 rounded-xl border transition-all ${
                           active
-                            ? 'bg-[var(--theme-primary)]/8 border-[var(--theme-primary)]/40 text-[#171B19]'
-                            : 'bg-[var(--theme-surface-soft)] border-transparent hover:border-[var(--theme-border)] text-[#404844]'
+                            ? 'bg-[var(--theme-primary)]/10 border-[var(--theme-primary)]/45 text-[var(--theme-ink)] shadow-xs'
+                            : 'bg-[var(--theme-surface-soft)] border-[var(--theme-border)]/60 hover:border-[var(--theme-border-strong)] text-[var(--theme-ink-secondary)]'
                         }`}
                       >
-                        <p className="text-sm font-semibold truncate">{f.name}</p>
-                        <p className="text-[11px] text-[#555E59] mt-0.5 tabular-nums">
-                          {formatCurrency(f.contributionAmount, lang)} ·{' '}
-                          {formatNumber(f.memberCount, lang)}/{formatNumber(f.maxMembers, lang)}
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-sm font-semibold truncate">{f.name}</p>
+                          <span className="text-[11px] font-medium text-[var(--theme-ink-muted)] tabular-nums shrink-0">
+                            {formatNumber(f.memberCount, lang)}/{formatNumber(f.maxMembers, lang)}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[var(--theme-ink-muted)] mt-0.5 tabular-nums">
+                          {formatCurrency(f.contributionAmount, lang)} · {t.dashboard.periodLabel}{' '}
+                          {formatNumber(f.currentPeriod, lang)}
                         </p>
+                        <div className="mt-2 h-1 w-full rounded-full bg-[var(--theme-surface-muted)] overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all ${
+                              active ? 'bg-[var(--theme-primary)]' : 'bg-[var(--theme-ink-subtle)]/50'
+                            }`}
+                            style={{ width: `${fillPct}%` }}
+                          />
+                        </div>
                       </button>
                     );
                   })}
@@ -544,28 +558,37 @@ export default function App() {
               )}
             </section>
 
-            {/* Account & Language Panel */}
-            <section className="glass-panel rounded-2xl p-4 space-y-3">
-              <div className="flex items-start gap-3 min-w-0">
+            {/* Account & Preferences Panel */}
+            <section className="glass-panel rounded-2xl p-4 space-y-3.5">
+              <div className="flex items-center gap-3 min-w-0">
                 <UserAvatar name={user.name} avatarUrl={user.avatarUrl} size="md" />
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-[#171B19] truncate">{user.name}</p>
-                  <p className="text-xs text-[#555E59] truncate" dir="ltr">
+                  <p className="text-sm font-semibold text-[var(--theme-ink)] truncate">{user.name}</p>
+                  <p className="text-xs text-[var(--theme-ink-muted)] truncate" dir="ltr">
                     {user.email}
                   </p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setProfileOpen(true)}
+                  aria-label={t.profile.editButton}
+                  title={t.profile.editButton}
+                  className="shrink-0 min-w-[36px] min-h-[36px] rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-[var(--theme-primary)] hover:bg-[var(--theme-surface-alt)] flex items-center justify-center transition-colors"
+                >
+                  <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
               </div>
 
               {user.bio ? (
-                <p className="text-xs text-[#404844] leading-relaxed line-clamp-2 bg-[var(--theme-surface-soft)] rounded-xl px-3 py-2 border border-[var(--theme-border)]">
+                <p className="text-xs text-[var(--theme-ink-secondary)] leading-relaxed line-clamp-2 bg-[var(--theme-surface-soft)] rounded-xl px-3 py-2 border border-[var(--theme-border)]">
                   {user.bio}
                 </p>
               ) : (
-                <p className="text-xs text-[#6B736E]">{t.profile.noBioYet}</p>
+                <p className="text-xs text-[var(--theme-ink-subtle)]">{t.profile.noBioYet}</p>
               )}
 
               <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--theme-surface-soft)] border border-[var(--theme-border)] px-3 py-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#171B19]">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--theme-ink)]">
                   {activeRole === 'admin' ? (
                     <Shield className="w-3.5 h-3.5 text-[var(--theme-primary)]" aria-hidden="true" />
                   ) : (
@@ -588,16 +611,7 @@ export default function App() {
                 </button>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setProfileOpen(true)}
-                className="w-full inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-xs font-semibold text-[#171B19] hover:bg-[var(--theme-surface-alt)] transition-colors whitespace-nowrap"
-              >
-                <Pencil className="w-3.5 h-3.5 text-[var(--theme-primary)]" aria-hidden="true" />
-                <span>{t.profile.editButton}</span>
-              </button>
-
-              <div className="pt-2 border-t border-[var(--theme-surface-muted)]">
+              <div className="pt-2.5 border-t border-[var(--theme-surface-muted)]">
                 <ThemePalettePicker
                   lang={lang}
                   activeTheme={theme}
@@ -605,11 +619,11 @@ export default function App() {
                 />
               </div>
 
-              <div className="pt-2 border-t border-[var(--theme-surface-muted)] space-y-2">
+              <div className="pt-2.5 border-t border-[var(--theme-surface-muted)] space-y-2">
                 <button
                   type="button"
                   onClick={() => setSuperAdminOpen(true)}
-                  className="w-full inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 rounded-xl border border-[var(--theme-border-strong)] bg-white text-xs font-semibold text-[#171B19] hover:bg-[var(--theme-surface-alt)] transition-colors whitespace-nowrap"
+                  className="w-full inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-card)] text-xs font-semibold text-[var(--theme-ink)] hover:bg-[var(--theme-surface-alt)] transition-colors whitespace-nowrap"
                 >
                   <ShieldCheck className="w-3.5 h-3.5 text-[var(--theme-primary)]" aria-hidden="true" />
                   <span>{t.superAdmin.openButton}</span>
@@ -619,7 +633,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setLang((prev) => (prev === 'fa' ? 'en' : 'fa'))}
-                    className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-xs font-medium text-[#171B19] hover:bg-[var(--theme-surface-alt)] transition-colors whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-xs font-medium text-[var(--theme-ink)] hover:bg-[var(--theme-surface-alt)] transition-colors whitespace-nowrap"
                   >
                     <Globe className="w-3.5 h-3.5 text-[var(--theme-primary)]" aria-hidden="true" />
                     <span>{lang === 'fa' ? t.actions.switchToEn : t.actions.switchToFa}</span>
@@ -628,7 +642,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleLogout}
-                    className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl text-xs font-medium text-[#B91C1C] hover:bg-[#FEF2F2] transition-colors whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl text-xs font-medium text-[var(--theme-danger-text)] hover:bg-[var(--theme-danger-bg)] transition-colors whitespace-nowrap"
                   >
                     <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>{t.actions.signOut}</span>
@@ -646,8 +660,8 @@ export default function App() {
                 <div className="flex items-center gap-2.5 min-w-0 flex-1">
                   <UserAvatar name={user.name} avatarUrl={user.avatarUrl} size="sm" />
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-[#171B19] truncate">{user.name}</p>
-                    <p className="text-[11px] text-[#555E59] truncate" dir="ltr">
+                    <p className="text-sm font-semibold text-[var(--theme-ink)] truncate">{user.name}</p>
+                    <p className="text-[11px] text-[var(--theme-ink-muted)] truncate" dir="ltr">
                       {user.email}
                     </p>
                   </div>
@@ -655,7 +669,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setProfileOpen(true)}
-                  className="shrink-0 inline-flex items-center gap-1.5 min-h-[38px] px-2.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-xs font-semibold text-[#171B19] hover:bg-[var(--theme-surface-alt)] transition-colors whitespace-nowrap"
+                  className="shrink-0 inline-flex items-center gap-1.5 min-h-[38px] px-2.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-xs font-semibold text-[var(--theme-ink)] hover:bg-[var(--theme-surface-alt)] transition-colors whitespace-nowrap"
                 >
                   <Pencil className="w-3.5 h-3.5 text-[var(--theme-primary)]" aria-hidden="true" />
                   <span>{t.profile.editButton}</span>
@@ -667,7 +681,7 @@ export default function App() {
                   type="button"
                   disabled={busyAction}
                   onClick={() => handleSelectRole(nextRole).catch(() => undefined)}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[38px] px-2.5 rounded-lg border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-xs font-semibold text-[#171B19] hover:bg-[var(--theme-surface-alt)] whitespace-nowrap disabled:opacity-50"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[38px] px-2.5 rounded-lg border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-xs font-semibold text-[var(--theme-ink)] hover:bg-[var(--theme-surface-alt)] whitespace-nowrap disabled:opacity-50"
                 >
                   <ArrowLeftRight className="w-3.5 h-3.5 text-[var(--theme-primary)]" aria-hidden="true" />
                   <span>
@@ -688,7 +702,7 @@ export default function App() {
                   type="button"
                   onClick={() => setLang((prev) => (prev === 'fa' ? 'en' : 'fa'))}
                   aria-label={lang === 'fa' ? t.actions.switchToEn : t.actions.switchToFa}
-                  className="inline-flex items-center gap-1 min-h-[38px] px-2.5 rounded-lg border border-[var(--theme-border-strong)] text-xs font-medium text-[#171B19] hover:bg-[var(--theme-surface-soft)]"
+                  className="inline-flex items-center gap-1 min-h-[38px] px-2.5 rounded-lg border border-[var(--theme-border-strong)] text-xs font-medium text-[var(--theme-ink)] hover:bg-[var(--theme-surface-soft)]"
                 >
                   <Globe className="w-3.5 h-3.5 text-[var(--theme-primary)]" aria-hidden="true" />
                   <span>{lang === 'fa' ? 'EN' : 'FA'}</span>
@@ -697,14 +711,14 @@ export default function App() {
                   type="button"
                   onClick={handleLogout}
                   aria-label={t.actions.signOut}
-                  className="min-w-[38px] min-h-[38px] rounded-lg border border-[#FECACA] bg-[#FEF2F2]/60 flex items-center justify-center text-[#B91C1C] hover:bg-[#FEF2F2]"
+                  className="min-w-[38px] min-h-[38px] rounded-lg border border-[var(--theme-danger-border)] bg-[var(--theme-danger-bg)] flex items-center justify-center text-[var(--theme-danger-text)] hover:opacity-90"
                 >
                   <LogOut className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
 
               {user.bio && (
-                <p className="text-xs text-[#404844] leading-relaxed line-clamp-2 bg-[var(--theme-surface-soft)] rounded-xl px-3 py-2 border border-[var(--theme-border)]">
+                <p className="text-xs text-[var(--theme-ink-secondary)] leading-relaxed line-clamp-2 bg-[var(--theme-surface-soft)] rounded-xl px-3 py-2 border border-[var(--theme-border)]">
                   {user.bio}
                 </p>
               )}
@@ -725,7 +739,7 @@ export default function App() {
                     id="mobile-fund-select"
                     value={selectedFundId ?? ''}
                     onChange={(e) => handleSelectFund(e.target.value)}
-                    className="w-full h-11 px-3 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm font-semibold text-[#171B19]"
+                    className="w-full h-11 px-3 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm font-semibold text-[var(--theme-ink)]"
                   >
                     {funds.map((f) => (
                       <option key={f.id} value={f.id}>
@@ -740,7 +754,7 @@ export default function App() {
             {actionError && (
               <div
                 role="alert"
-                className="rounded-2xl border border-[#DC2626]/30 bg-[#FEF2F2] px-4 py-3 text-xs font-medium text-[#B91C1C] flex items-center justify-between gap-3"
+                className="rounded-2xl border border-[var(--theme-danger-border)] bg-[var(--theme-danger-bg)] px-4 py-3 text-xs font-medium text-[var(--theme-danger-text)] flex items-center justify-between gap-3"
               >
                 <span>{actionError}</span>
                 <button
@@ -759,7 +773,7 @@ export default function App() {
             ) : loadingFund ? (
             */}
             {loadingFund ? (
-              <div className="glass-panel rounded-2xl p-8 text-center text-sm text-[#555E59]">
+              <div className="glass-panel rounded-2xl p-8 text-center text-sm text-[var(--theme-ink-muted)]">
                 {t.auth.loading}
               </div>
             ) : !selectedFund ? (
@@ -768,12 +782,12 @@ export default function App() {
                   <Wallet className="w-6 h-6" aria-hidden="true" />
                 </div>
                 <div className="space-y-1.5 max-w-md mx-auto">
-                  <h1 className="text-lg font-bold text-[#171B19]">
+                  <h1 className="text-lg font-bold text-[var(--theme-ink)]">
                     {activeRole === 'admin'
                       ? t.dashboard.noFundsAdminTitle
                       : t.dashboard.noFundsMemberTitle}
                   </h1>
-                  <p className="text-sm text-[#555E59]">
+                  <p className="text-sm text-[var(--theme-ink-muted)]">
                     {activeRole === 'admin'
                       ? t.dashboard.noFundsAdminDesc
                       : t.dashboard.noFundsMemberDesc}
@@ -784,7 +798,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setCreateOpen(true)}
-                      className="inline-flex items-center gap-1.5 min-h-[44px] px-5 rounded-xl bg-[var(--theme-primary)] text-white text-sm font-semibold hover:bg-[var(--theme-primary-hover)]"
+                      className="inline-flex items-center gap-1.5 min-h-[44px] px-5 rounded-xl bg-[var(--theme-primary)] text-[var(--theme-on-primary)] text-sm font-semibold hover:bg-[var(--theme-primary-hover)]"
                     >
                       <Plus className="w-4 h-4" aria-hidden="true" />
                       <span>{t.actions.createFund}</span>
@@ -793,7 +807,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setJoinOpen(true)}
-                      className="inline-flex items-center gap-1.5 min-h-[44px] px-5 rounded-xl bg-[var(--theme-primary)] text-white text-sm font-semibold hover:bg-[var(--theme-primary-hover)]"
+                      className="inline-flex items-center gap-1.5 min-h-[44px] px-5 rounded-xl bg-[var(--theme-primary)] text-[var(--theme-on-primary)] text-sm font-semibold hover:bg-[var(--theme-primary-hover)]"
                     >
                       <Ticket className="w-4 h-4" aria-hidden="true" />
                       <span>{t.actions.joinFund}</span>

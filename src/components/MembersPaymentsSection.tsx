@@ -283,7 +283,7 @@ export function MembersPaymentsSection({
       );
     }
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#B91C1C]">
+      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--theme-danger-text)]">
         <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
         <span>{mCopy.statusPending}</span>
       </span>
@@ -307,7 +307,7 @@ export function MembersPaymentsSection({
         </span>
       );
     }
-    return <span className="text-xs text-[#6B736E]">{mCopy.paymentUnpaid}</span>;
+    return <span className="text-xs text-[var(--theme-ink-subtle)]">{mCopy.paymentUnpaid}</span>;
   };
 
   const isAdmin = fund.myRole === 'admin';
@@ -320,12 +320,12 @@ export function MembersPaymentsSection({
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-sm font-bold text-[#171B19]">{mCopy.inviteBoxTitle}</h2>
+                <h2 className="text-sm font-bold text-[var(--theme-ink)]">{mCopy.inviteBoxTitle}</h2>
                 <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-lg bg-[var(--theme-surface-soft)] border border-[var(--theme-border)] text-[var(--theme-primary)] tabular-nums">
                   {mCopy.remainingSlots}: {formatNumber(openSlots, lang)}
                 </span>
               </div>
-              <p className="text-xs text-[#555E59] leading-relaxed">{mCopy.inviteBoxDesc}</p>
+              <p className="text-xs text-[var(--theme-ink-muted)] leading-relaxed">{mCopy.inviteBoxDesc}</p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -336,7 +336,7 @@ export function MembersPaymentsSection({
                   setInviteError(null);
                   setInviteOpen((v) => !v);
                 }}
-                className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-xs font-semibold text-[#171B19] hover:bg-[var(--theme-surface-alt)] disabled:opacity-50 transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-xs font-semibold text-[var(--theme-ink)] hover:bg-[var(--theme-surface-alt)] disabled:opacity-50 transition-colors whitespace-nowrap"
               >
                 <Ticket className="w-4 h-4 text-[var(--theme-primary)]" aria-hidden="true" />
                 <span>{mCopy.issueInviteBtn}</span>
@@ -348,7 +348,7 @@ export function MembersPaymentsSection({
                   setAddError(null);
                   setAddOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 min-h-[42px] px-4 rounded-xl bg-[var(--theme-primary)] text-white text-xs font-semibold hover:bg-[var(--theme-primary-hover)] disabled:opacity-50 transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 min-h-[42px] px-4 rounded-xl bg-[var(--theme-primary)] text-[var(--theme-on-primary)] text-xs font-semibold hover:bg-[var(--theme-primary-hover)] disabled:opacity-50 transition-colors whitespace-nowrap"
               >
                 <UserPlus className="w-4 h-4" aria-hidden="true" />
                 <span>{mCopy.addMemberBtn}</span>
@@ -359,12 +359,12 @@ export function MembersPaymentsSection({
           {actionBanner && (
             <div
               role="status"
-              className="rounded-xl border border-[var(--theme-primary)]/30 bg-[var(--theme-primary)]/8 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
+              className="rounded-xl border border-[var(--theme-primary)]/30 bg-[var(--theme-primary)]/10 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
             >
-              <p className="text-xs font-medium text-[#171B19]">{actionBanner.message}</p>
+              <p className="text-xs font-medium text-[var(--theme-ink)]">{actionBanner.message}</p>
               {actionBanner.inviteCode && (
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <span className="px-2.5 py-1 rounded-lg bg-white border border-[var(--theme-border)] text-xs font-bold font-mono-tabular">
+                  <span className="px-2.5 py-1 rounded-lg bg-[var(--theme-surface-card)] border border-[var(--theme-border)] text-xs font-bold font-mono-tabular text-[var(--theme-ink)]">
                     {actionBanner.inviteCode}
                   </span>
                   <button
@@ -372,7 +372,7 @@ export function MembersPaymentsSection({
                     onClick={() =>
                       copyValue(`banner-code-${actionBanner.inviteCode}`, actionBanner.inviteCode!)
                     }
-                    className="inline-flex items-center gap-1 min-h-[34px] px-2.5 rounded-lg bg-white border border-[var(--theme-border-strong)] text-xs font-semibold text-[#171B19] hover:bg-[var(--theme-surface-alt)]"
+                    className="inline-flex items-center gap-1 min-h-[34px] px-2.5 rounded-lg bg-[var(--theme-surface-card)] border border-[var(--theme-border-strong)] text-xs font-semibold text-[var(--theme-ink)] hover:bg-[var(--theme-surface-alt)]"
                   >
                     {copiedKey === `banner-code-${actionBanner.inviteCode}` ? (
                       <Check className="w-3.5 h-3.5 text-[var(--theme-primary)]" aria-hidden="true" />
@@ -393,7 +393,7 @@ export function MembersPaymentsSection({
                         buildInviteLink(actionBanner.inviteCode!)
                       )
                     }
-                    className="inline-flex items-center gap-1 min-h-[34px] px-2.5 rounded-lg bg-white border border-[var(--theme-border-strong)] text-xs font-semibold text-[#171B19] hover:bg-[var(--theme-surface-alt)]"
+                    className="inline-flex items-center gap-1 min-h-[34px] px-2.5 rounded-lg bg-[var(--theme-surface-card)] border border-[var(--theme-border-strong)] text-xs font-semibold text-[var(--theme-ink)] hover:bg-[var(--theme-surface-alt)]"
                   >
                     {copiedKey === `banner-link-${actionBanner.inviteCode}` ? (
                       <Check className="w-3.5 h-3.5 text-[var(--theme-primary)]" aria-hidden="true" />
@@ -419,7 +419,7 @@ export function MembersPaymentsSection({
             >
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label htmlFor="inv-name" className="block text-[11px] font-medium text-[#404844] mb-1">
+                  <label htmlFor="inv-name" className="block text-[11px] font-medium text-[var(--theme-ink-secondary)] mb-1">
                     {mCopy.inviteNameLabel}
                   </label>
                   <input
@@ -428,11 +428,11 @@ export function MembersPaymentsSection({
                     value={invName}
                     onChange={(e) => setInvName(e.target.value)}
                     placeholder={mCopy.inviteNamePlaceholder}
-                    className="w-full h-10 px-3 rounded-xl border border-[var(--theme-border-strong)] bg-white text-xs"
+                    className="w-full h-10 px-3 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-card)] text-xs text-[var(--theme-ink)]"
                   />
                 </div>
                 <div>
-                  <label htmlFor="inv-email" className="block text-[11px] font-medium text-[#404844] mb-1">
+                  <label htmlFor="inv-email" className="block text-[11px] font-medium text-[var(--theme-ink-secondary)] mb-1">
                     {mCopy.inviteEmailLabel}
                   </label>
                   <input
@@ -442,11 +442,11 @@ export function MembersPaymentsSection({
                     value={invEmail}
                     onChange={(e) => setInvEmail(e.target.value)}
                     placeholder={mCopy.inviteEmailPlaceholder}
-                    className="w-full h-10 px-3 rounded-xl border border-[var(--theme-border-strong)] bg-white text-xs text-left"
+                    className="w-full h-10 px-3 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-card)] text-xs text-[var(--theme-ink)] text-left"
                   />
                 </div>
                 <div>
-                  <label htmlFor="inv-phone" className="block text-[11px] font-medium text-[#404844] mb-1">
+                  <label htmlFor="inv-phone" className="block text-[11px] font-medium text-[var(--theme-ink-secondary)] mb-1">
                     {mCopy.invitePhoneLabel}
                   </label>
                   <input
@@ -456,13 +456,13 @@ export function MembersPaymentsSection({
                     value={invPhone}
                     onChange={(e) => setInvPhone(e.target.value)}
                     placeholder="09120000000"
-                    className="w-full h-10 px-3 rounded-xl border border-[var(--theme-border-strong)] bg-white text-xs font-mono-tabular text-left"
+                    className="w-full h-10 px-3 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-card)] text-xs text-[var(--theme-ink)] font-mono-tabular text-left"
                   />
                 </div>
               </div>
 
               {inviteError && (
-                <p role="alert" className="text-xs font-medium text-[#B91C1C]">
+                <p role="alert" className="text-xs font-medium text-[var(--theme-danger-text)]">
                   {inviteError}
                 </p>
               )}
@@ -471,14 +471,14 @@ export function MembersPaymentsSection({
                 <button
                   type="button"
                   onClick={() => setInviteOpen(false)}
-                  className="min-h-[38px] px-3 rounded-lg border border-[var(--theme-border-strong)] bg-white text-xs font-medium text-[#171B19]"
+                  className="min-h-[38px] px-3 rounded-lg border border-[var(--theme-border-strong)] bg-[var(--theme-surface-card)] text-xs font-medium text-[var(--theme-ink)]"
                 >
                   {t.actions.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={inviteBusy}
-                  className="min-h-[38px] px-4 rounded-lg bg-[var(--theme-primary)] text-white text-xs font-semibold hover:bg-[var(--theme-primary-hover)] disabled:opacity-60"
+                  className="min-h-[38px] px-4 rounded-lg bg-[var(--theme-primary)] text-[var(--theme-on-primary)] text-xs font-semibold hover:bg-[var(--theme-primary-hover)] disabled:opacity-60"
                 >
                   {mCopy.issueInviteBtn}
                 </button>
@@ -488,9 +488,9 @@ export function MembersPaymentsSection({
 
           {/* Issued Unique Invitations List */}
           <div className="space-y-2">
-            <h3 className="text-xs font-semibold text-[#555E59]">{mCopy.pendingInvitesTitle}</h3>
+            <h3 className="text-xs font-semibold text-[var(--theme-ink-muted)]">{mCopy.pendingInvitesTitle}</h3>
             {fund.invites.length === 0 ? (
-              <p className="text-xs text-[#6B736E]">{mCopy.noInvitesYet}</p>
+              <p className="text-xs text-[var(--theme-ink-subtle)]">{mCopy.noInvitesYet}</p>
             ) : (
               <div className="divide-y divide-[var(--theme-surface-muted)] border border-[var(--theme-border)] rounded-xl overflow-hidden">
                 {fund.invites.map((inv) => {
@@ -504,11 +504,11 @@ export function MembersPaymentsSection({
                   return (
                     <div
                       key={inv.id}
-                      className="p-3 bg-[var(--theme-surface-soft)]/50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
+                      className="p-3 bg-[var(--theme-surface-soft)]/60 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
                     >
                       <div className="min-w-0 space-y-0.5">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-bold font-mono-tabular text-[#171B19] bg-white border border-[var(--theme-border)] px-2 py-0.5 rounded-md">
+                          <span className="text-xs font-bold font-mono-tabular text-[var(--theme-ink)] bg-[var(--theme-surface-card)] border border-[var(--theme-border)] px-2 py-0.5 rounded-md">
                             {inv.inviteCode}
                           </span>
                           <span
@@ -517,13 +517,13 @@ export function MembersPaymentsSection({
                                 ? 'bg-[var(--theme-accent)]/12 text-[var(--theme-accent-strong)]'
                                 : inv.status === 'accepted'
                                   ? 'bg-[var(--theme-primary)]/12 text-[var(--theme-primary)]'
-                                  : 'bg-[#E5E7EB] text-[#4B5563]'
+                                  : 'bg-[var(--theme-surface-muted)] text-[var(--theme-ink-muted)]'
                             }`}
                           >
                             {statusLabel}
                           </span>
                         </div>
-                        <p className="text-xs text-[#555E59] truncate">
+                        <p className="text-xs text-[var(--theme-ink-muted)] truncate">
                           {inv.targetName || inv.acceptedByName || mCopy.openInviteLabel}
                           {inv.targetEmail ? ` · ${mCopy.forEmailLabel} ${inv.targetEmail}` : ''}
                         </p>
@@ -534,19 +534,19 @@ export function MembersPaymentsSection({
                           <button
                             type="button"
                             onClick={() => copyValue(`code-${inv.id}`, inv.inviteCode)}
-                            className="inline-flex items-center gap-1 min-h-[36px] px-2.5 rounded-lg border border-[var(--theme-border-strong)] bg-white text-xs font-medium text-[#171B19] hover:bg-[var(--theme-surface-alt)]"
+                            className="inline-flex items-center gap-1 min-h-[36px] px-2.5 rounded-lg border border-[var(--theme-border-strong)] bg-[var(--theme-surface-card)] text-xs font-medium text-[var(--theme-ink)] hover:bg-[var(--theme-surface-alt)]"
                           >
                             {copiedKey === `code-${inv.id}` ? (
                               <Check className="w-3.5 h-3.5 text-[var(--theme-primary)]" aria-hidden="true" />
                             ) : (
-                              <Copy className="w-3.5 h-3.5 text-[#555E59]" aria-hidden="true" />
+                              <Copy className="w-3.5 h-3.5 text-[var(--theme-ink-muted)]" aria-hidden="true" />
                             )}
                             <span>{copiedKey === `code-${inv.id}` ? t.actions.copied : t.actions.copyInvite}</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => copyValue(`link-${inv.id}`, buildInviteLink(inv.inviteCode))}
-                            className="inline-flex items-center gap-1 min-h-[36px] px-2.5 rounded-lg border border-[var(--theme-border-strong)] bg-white text-xs font-medium text-[#171B19] hover:bg-[var(--theme-surface-alt)]"
+                            className="inline-flex items-center gap-1 min-h-[36px] px-2.5 rounded-lg border border-[var(--theme-border-strong)] bg-[var(--theme-surface-card)] text-xs font-medium text-[var(--theme-ink)] hover:bg-[var(--theme-surface-alt)]"
                           >
                             {copiedKey === `link-${inv.id}` ? (
                               <Check className="w-3.5 h-3.5 text-[var(--theme-primary)]" aria-hidden="true" />
@@ -560,7 +560,7 @@ export function MembersPaymentsSection({
                             disabled={busyAction}
                             onClick={() => onRevokeInvite(inv.id)}
                             aria-label={`${mCopy.revokeInviteBtn} ${inv.inviteCode}`}
-                            className="inline-flex items-center gap-1 min-h-[36px] px-2.5 rounded-lg border border-[#FECACA] bg-white text-xs font-medium text-[#B91C1C] hover:bg-[#FEF2F2]"
+                            className="inline-flex items-center gap-1 min-h-[36px] px-2.5 rounded-lg border border-[var(--theme-danger-border)] bg-[var(--theme-danger-bg)] text-xs font-medium text-[var(--theme-danger-text)] hover:opacity-90"
                           >
                             <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                             <span>{mCopy.revokeInviteBtn}</span>
@@ -580,8 +580,8 @@ export function MembersPaymentsSection({
       <section className="glass-panel rounded-2xl p-5 sm:p-6 space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div className="space-y-1">
-            <h1 className="text-lg font-bold text-[#171B19]">{mCopy.title}</h1>
-            <p className="text-xs text-[#555E59] tabular-nums">
+            <h1 className="text-lg font-bold text-[var(--theme-ink)]">{mCopy.title}</h1>
+            <p className="text-xs text-[var(--theme-ink-muted)] tabular-nums">
               {t.dashboard.cycleLabel} {formatNumber(fund.currentCycle, lang)} ·{' '}
               {t.dashboard.periodLabel} {formatNumber(fund.currentPeriod, lang)} ·{' '}
               {formatNumber(fund.memberCount, lang)} / {formatNumber(fund.maxMembers, lang)}{' '}
@@ -605,8 +605,8 @@ export function MembersPaymentsSection({
                   onClick={() => setFilter(tab.id)}
                   className={`min-h-[36px] px-3 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
                     filter === tab.id
-                      ? 'bg-white text-[#171B19] shadow-xs'
-                      : 'text-[#555E59] hover:text-[#171B19]'
+                      ? 'bg-[var(--theme-surface-card)] text-[var(--theme-ink)] shadow-xs'
+                      : 'text-[var(--theme-ink-muted)] hover:text-[var(--theme-ink)]'
                   }`}
                 >
                   {tab.label}
@@ -619,7 +619,7 @@ export function MembersPaymentsSection({
                 type="button"
                 disabled={busyAction}
                 onClick={onVerifyAllPending}
-                className="min-h-[44px] px-3.5 rounded-xl bg-[var(--theme-primary)] text-white text-xs font-semibold hover:bg-[var(--theme-primary-hover)] disabled:opacity-60 transition-colors whitespace-nowrap"
+                className="min-h-[44px] px-3.5 rounded-xl bg-[var(--theme-primary)] text-[var(--theme-on-primary)] text-xs font-semibold hover:bg-[var(--theme-primary-hover)] disabled:opacity-60 transition-colors whitespace-nowrap"
               >
                 {t.actions.verifyAllPending}
               </button>
@@ -628,7 +628,7 @@ export function MembersPaymentsSection({
         </div>
 
         {filteredMembers.length === 0 ? (
-          <p className="text-sm text-[#555E59] py-6 text-center">{mCopy.emptyFilter}</p>
+          <p className="text-sm text-[var(--theme-ink-muted)] py-6 text-center">{mCopy.emptyFilter}</p>
         ) : (
           <>
             {/* Mobile Tap List */}
@@ -642,11 +642,11 @@ export function MembersPaymentsSection({
                       <div className="flex items-start gap-3 min-w-0">
                         <UserAvatar name={member.name} avatarUrl={member.avatarUrl} size="sm" />
                         <div className="min-w-0">
-                          <p className="text-sm font-semibold text-[#171B19]">
+                          <p className="text-sm font-semibold text-[var(--theme-ink)]">
                             {member.name}
                             {isMe ? (lang === 'fa' ? ' (شما)' : ' (You)') : ''}
                           </p>
-                          <p className="text-xs text-[#555E59] mt-0.5">
+                          <p className="text-xs text-[var(--theme-ink-muted)] mt-0.5">
                             {member.role === 'admin' ? mCopy.roleAdmin : mCopy.roleMember}
                             {member.phone ? ` · ${member.phone}` : ''}
                           </p>
@@ -656,7 +656,7 @@ export function MembersPaymentsSection({
                             </p>
                           )}
                           {member.bio && (
-                            <p className="text-xs text-[#404844] mt-1 leading-relaxed">{member.bio}</p>
+                            <p className="text-xs text-[var(--theme-ink-secondary)] mt-1 leading-relaxed">{member.bio}</p>
                           )}
                         </div>
                       </div>
@@ -672,7 +672,7 @@ export function MembersPaymentsSection({
                             type="button"
                             disabled={busyAction}
                             onClick={onConfirmMyPayment}
-                            className="min-h-[40px] px-3 rounded-xl border border-[var(--theme-primary)] text-xs font-semibold text-[var(--theme-primary)] hover:bg-[var(--theme-primary)]/8 transition-colors whitespace-nowrap"
+                            className="min-h-[40px] px-3 rounded-xl border border-[var(--theme-primary)] text-xs font-semibold text-[var(--theme-primary)] hover:bg-[var(--theme-primary)]/10 transition-colors whitespace-nowrap"
                           >
                             {t.actions.confirmPayment}
                           </button>
@@ -682,7 +682,7 @@ export function MembersPaymentsSection({
                             type="button"
                             disabled={busyAction}
                             onClick={() => onVerifyMemberPayment(member.userId)}
-                            className="min-h-[40px] px-3 rounded-xl bg-[var(--theme-primary)] text-white text-xs font-semibold hover:bg-[var(--theme-primary-hover)] transition-colors whitespace-nowrap"
+                            className="min-h-[40px] px-3 rounded-xl bg-[var(--theme-primary)] text-[var(--theme-on-primary)] text-xs font-semibold hover:bg-[var(--theme-primary-hover)] transition-colors whitespace-nowrap"
                           >
                             {t.actions.markReceived}
                           </button>
@@ -696,7 +696,7 @@ export function MembersPaymentsSection({
                                 setReplaceError(null);
                                 setReplaceTarget(member);
                               }}
-                              className="inline-flex items-center gap-1 min-h-[40px] px-2.5 rounded-xl border border-[var(--theme-border-strong)] text-xs font-medium text-[#171B19]"
+                              className="inline-flex items-center gap-1 min-h-[40px] px-2.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-xs font-medium text-[var(--theme-ink)]"
                             >
                               <RefreshCw className="w-3.5 h-3.5 text-[var(--theme-primary)]" aria-hidden="true" />
                               <span>{mCopy.replaceMemberBtn}</span>
@@ -708,7 +708,7 @@ export function MembersPaymentsSection({
                                 setRemoveError(null);
                                 setRemoveTarget(member);
                               }}
-                              className="inline-flex items-center gap-1 min-h-[40px] px-2.5 rounded-xl border border-[#FECACA] text-xs font-medium text-[#B91C1C]"
+                              className="inline-flex items-center gap-1 min-h-[40px] px-2.5 rounded-xl border border-[var(--theme-danger-border)] bg-[var(--theme-danger-bg)] text-xs font-medium text-[var(--theme-danger-text)]"
                             >
                               <UserMinus className="w-3.5 h-3.5" aria-hidden="true" />
                               <span>{mCopy.removeMemberBtn}</span>
@@ -726,7 +726,7 @@ export function MembersPaymentsSection({
             <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-start border-collapse">
                 <thead>
-                  <tr className="border-b border-[var(--theme-border)] text-xs font-semibold text-[#555E59]">
+                  <tr className="border-b border-[var(--theme-border)] text-xs font-semibold text-[var(--theme-ink-muted)]">
                     <th className="py-3 px-3 text-start">{mCopy.colMember}</th>
                     <th className="py-3 px-3 text-start">{mCopy.colRole}</th>
                     <th className="py-3 px-3 text-start">{mCopy.colCycleStatus}</th>
@@ -744,7 +744,7 @@ export function MembersPaymentsSection({
                           <div className="flex items-start gap-3">
                             <UserAvatar name={member.name} avatarUrl={member.avatarUrl} size="sm" />
                             <div className="min-w-0">
-                              <div className="font-semibold text-[#171B19]">
+                              <div className="font-semibold text-[var(--theme-ink)]">
                                 {member.name}
                                 {isMe && (
                                   <span className="text-xs font-normal text-[var(--theme-primary)]">
@@ -752,7 +752,7 @@ export function MembersPaymentsSection({
                                   </span>
                                 )}
                               </div>
-                              <div className="text-xs text-[#6B736E] tabular-nums">
+                              <div className="text-xs text-[var(--theme-ink-subtle)] tabular-nums">
                                 {member.email}
                                 {member.phone ? ` · ${member.phone}` : ''}
                               </div>
@@ -764,14 +764,14 @@ export function MembersPaymentsSection({
                                 </div>
                               )}
                               {member.bio && (
-                                <p className="text-xs text-[#404844] mt-1 max-w-md leading-relaxed">
+                                <p className="text-xs text-[var(--theme-ink-secondary)] mt-1 max-w-md leading-relaxed">
                                   {member.bio}
                                 </p>
                               )}
                             </div>
                           </div>
                         </td>
-                        <td className="py-3.5 px-3 text-xs font-medium text-[#404844]">
+                        <td className="py-3.5 px-3 text-xs font-medium text-[var(--theme-ink-secondary)]">
                           {member.role === 'admin' ? mCopy.roleAdmin : mCopy.roleMember}
                         </td>
                         <td className="py-3.5 px-3">
@@ -787,7 +787,7 @@ export function MembersPaymentsSection({
                                 type="button"
                                 disabled={busyAction}
                                 onClick={onConfirmMyPayment}
-                                className="min-h-[38px] px-3 rounded-lg border border-[var(--theme-primary)] text-xs font-semibold text-[var(--theme-primary)] hover:bg-[var(--theme-primary)]/8 transition-colors whitespace-nowrap"
+                                className="min-h-[38px] px-3 rounded-lg border border-[var(--theme-primary)] text-xs font-semibold text-[var(--theme-primary)] hover:bg-[var(--theme-primary)]/10 transition-colors whitespace-nowrap"
                               >
                                 {t.actions.confirmPayment}
                               </button>
@@ -798,7 +798,7 @@ export function MembersPaymentsSection({
                                   type="button"
                                   disabled={busyAction}
                                   onClick={() => onVerifyMemberPayment(member.userId)}
-                                  className="min-h-[38px] px-3 rounded-lg bg-[var(--theme-primary)] text-white text-xs font-semibold hover:bg-[var(--theme-primary-hover)] transition-colors whitespace-nowrap"
+                                  className="min-h-[38px] px-3 rounded-lg bg-[var(--theme-primary)] text-[var(--theme-on-primary)] text-xs font-semibold hover:bg-[var(--theme-primary-hover)] transition-colors whitespace-nowrap"
                                 >
                                   {t.actions.markReceived}
                                 </button>
@@ -812,7 +812,7 @@ export function MembersPaymentsSection({
                                     setReplaceError(null);
                                     setReplaceTarget(member);
                                   }}
-                                  className="inline-flex items-center gap-1 min-h-[38px] px-2.5 rounded-lg border border-[var(--theme-border-strong)] bg-white text-xs font-medium text-[#171B19] hover:bg-[var(--theme-surface-alt)] whitespace-nowrap"
+                                  className="inline-flex items-center gap-1 min-h-[38px] px-2.5 rounded-lg border border-[var(--theme-border-strong)] bg-[var(--theme-surface-card)] text-xs font-medium text-[var(--theme-ink)] hover:bg-[var(--theme-surface-alt)] whitespace-nowrap"
                                 >
                                   <RefreshCw className="w-3.5 h-3.5 text-[var(--theme-primary)]" aria-hidden="true" />
                                   <span>{mCopy.replaceMemberBtn}</span>
@@ -824,7 +824,7 @@ export function MembersPaymentsSection({
                                     setRemoveError(null);
                                     setRemoveTarget(member);
                                   }}
-                                  className="inline-flex items-center gap-1 min-h-[38px] px-2.5 rounded-lg border border-[#FECACA] bg-white text-xs font-medium text-[#B91C1C] hover:bg-[#FEF2F2] whitespace-nowrap"
+                                  className="inline-flex items-center gap-1 min-h-[38px] px-2.5 rounded-lg border border-[var(--theme-danger-border)] bg-[var(--theme-danger-bg)] text-xs font-medium text-[var(--theme-danger-text)] hover:opacity-90 whitespace-nowrap"
                                 >
                                   <UserMinus className="w-3.5 h-3.5" aria-hidden="true" />
                                   <span>{mCopy.removeMemberBtn}</span>
@@ -851,24 +851,24 @@ export function MembersPaymentsSection({
           aria-labelledby="add-member-title"
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-xs p-0 sm:p-4"
         >
-          <div className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-2xl border border-[var(--theme-border)] p-6 space-y-4">
+          <div className="w-full sm:max-w-md glass-modal rounded-t-3xl sm:rounded-2xl p-6 space-y-4">
             <div className="flex items-center justify-between gap-4">
-              <h2 id="add-member-title" className="text-lg font-bold text-[#171B19]">
+              <h2 id="add-member-title" className="text-lg font-bold text-[var(--theme-ink)]">
                 {mCopy.addModalTitle}
               </h2>
               <button
                 type="button"
                 onClick={() => setAddOpen(false)}
                 aria-label={t.actions.close}
-                className="min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center text-[#555E59] hover:bg-[var(--theme-surface-alt)]"
+                className="min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center text-[var(--theme-ink-muted)] hover:bg-[var(--theme-surface-alt)]"
               >
                 <X className="w-5 h-5" aria-hidden="true" />
               </button>
             </div>
-            <p className="text-xs text-[#555E59] leading-relaxed">{mCopy.addModalDesc}</p>
+            <p className="text-xs text-[var(--theme-ink-muted)] leading-relaxed">{mCopy.addModalDesc}</p>
             <form onSubmit={handleAddMemberSubmit} className="space-y-3.5">
               <div>
-                <label htmlFor="add-member-email" className="block text-xs font-medium text-[#404844] mb-1">
+                <label htmlFor="add-member-email" className="block text-xs font-medium text-[var(--theme-ink-secondary)] mb-1">
                   {mCopy.memberEmailRequired}
                 </label>
                 <input
@@ -879,11 +879,11 @@ export function MembersPaymentsSection({
                   value={addEmail}
                   onChange={(e) => setAddEmail(e.target.value)}
                   placeholder="member@example.com"
-                  className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-left"
+                  className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[var(--theme-ink)] text-left focus:outline-none focus:border-[var(--theme-primary)] focus:bg-[var(--theme-surface-card)]"
                 />
               </div>
               <div>
-                <label htmlFor="add-member-name" className="block text-xs font-medium text-[#404844] mb-1">
+                <label htmlFor="add-member-name" className="block text-xs font-medium text-[var(--theme-ink-secondary)] mb-1">
                   {mCopy.memberNameOptional}
                 </label>
                 <input
@@ -891,11 +891,11 @@ export function MembersPaymentsSection({
                   type="text"
                   value={addName}
                   onChange={(e) => setAddName(e.target.value)}
-                  className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm"
+                  className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[var(--theme-ink)] focus:outline-none focus:border-[var(--theme-primary)] focus:bg-[var(--theme-surface-card)]"
                 />
               </div>
               <div>
-                <label htmlFor="add-member-phone" className="block text-xs font-medium text-[#404844] mb-1">
+                <label htmlFor="add-member-phone" className="block text-xs font-medium text-[var(--theme-ink-secondary)] mb-1">
                   {mCopy.memberPhoneOptional}
                 </label>
                 <input
@@ -905,11 +905,11 @@ export function MembersPaymentsSection({
                   value={addPhone}
                   onChange={(e) => setAddPhone(e.target.value)}
                   placeholder="09120000000"
-                  className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm font-mono-tabular text-left"
+                  className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[var(--theme-ink)] font-mono-tabular text-left focus:outline-none focus:border-[var(--theme-primary)] focus:bg-[var(--theme-surface-card)]"
                 />
               </div>
               {addError && (
-                <div role="alert" className="rounded-xl bg-[#FEF2F2] border border-[#DC2626]/30 px-3 py-2 text-xs text-[#B91C1C]">
+                <div role="alert" className="rounded-xl bg-[var(--theme-danger-bg)] border border-[var(--theme-danger-border)] px-3 py-2 text-xs text-[var(--theme-danger-text)]">
                   {addError}
                 </div>
               )}
@@ -917,14 +917,14 @@ export function MembersPaymentsSection({
                 <button
                   type="button"
                   onClick={() => setAddOpen(false)}
-                  className="min-h-[42px] px-4 rounded-xl border border-[var(--theme-border-strong)] text-xs font-semibold text-[#171B19]"
+                  className="min-h-[42px] px-4 rounded-xl border border-[var(--theme-border-strong)] text-xs font-semibold text-[var(--theme-ink)] hover:bg-[var(--theme-surface-alt)]"
                 >
                   {t.actions.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={addBusy}
-                  className="min-h-[42px] px-5 rounded-xl bg-[var(--theme-primary)] text-white text-xs font-semibold hover:bg-[var(--theme-primary-hover)] disabled:opacity-60"
+                  className="min-h-[42px] px-5 rounded-xl bg-[var(--theme-primary)] text-[var(--theme-on-primary)] text-xs font-semibold hover:bg-[var(--theme-primary-hover)] disabled:opacity-60"
                 >
                   {mCopy.addMemberBtn}
                 </button>
@@ -942,27 +942,27 @@ export function MembersPaymentsSection({
           aria-labelledby="replace-member-title"
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-xs p-0 sm:p-4"
         >
-          <div className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-2xl border border-[var(--theme-border)] p-6 space-y-4">
+          <div className="w-full sm:max-w-md glass-modal rounded-t-3xl sm:rounded-2xl p-6 space-y-4">
             <div className="flex items-center justify-between gap-4">
-              <h2 id="replace-member-title" className="text-lg font-bold text-[#171B19]">
+              <h2 id="replace-member-title" className="text-lg font-bold text-[var(--theme-ink)]">
                 {mCopy.replaceModalTitle}
               </h2>
               <button
                 type="button"
                 onClick={() => setReplaceTarget(null)}
                 aria-label={t.actions.close}
-                className="min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center text-[#555E59] hover:bg-[var(--theme-surface-alt)]"
+                className="min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center text-[var(--theme-ink-muted)] hover:bg-[var(--theme-surface-alt)]"
               >
                 <X className="w-5 h-5" aria-hidden="true" />
               </button>
             </div>
-            <p className="text-xs text-[#555E59] leading-relaxed">
+            <p className="text-xs text-[var(--theme-ink-muted)] leading-relaxed">
               {mCopy.replaceModalDesc}{' '}
-              <strong className="text-[#171B19]">{replaceTarget.name}</strong> ({replaceTarget.email})
+              <strong className="text-[var(--theme-ink)]">{replaceTarget.name}</strong> ({replaceTarget.email})
             </p>
             <form onSubmit={handleReplaceSubmit} className="space-y-3.5">
               <div>
-                <label htmlFor="rep-email" className="block text-xs font-medium text-[#404844] mb-1">
+                <label htmlFor="rep-email" className="block text-xs font-medium text-[var(--theme-ink-secondary)] mb-1">
                   {mCopy.replaceEmailLabel}
                 </label>
                 <input
@@ -973,11 +973,11 @@ export function MembersPaymentsSection({
                   value={replaceEmail}
                   onChange={(e) => setReplaceEmail(e.target.value)}
                   placeholder="replacement@example.com"
-                  className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-left"
+                  className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[var(--theme-ink)] text-left focus:outline-none focus:border-[var(--theme-primary)] focus:bg-[var(--theme-surface-card)]"
                 />
               </div>
               <div>
-                <label htmlFor="rep-name" className="block text-xs font-medium text-[#404844] mb-1">
+                <label htmlFor="rep-name" className="block text-xs font-medium text-[var(--theme-ink-secondary)] mb-1">
                   {mCopy.replaceNameLabel}
                 </label>
                 <input
@@ -985,11 +985,11 @@ export function MembersPaymentsSection({
                   type="text"
                   value={replaceName}
                   onChange={(e) => setReplaceName(e.target.value)}
-                  className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm"
+                  className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[var(--theme-ink)] focus:outline-none focus:border-[var(--theme-primary)] focus:bg-[var(--theme-surface-card)]"
                 />
               </div>
               <div>
-                <label htmlFor="rep-phone" className="block text-xs font-medium text-[#404844] mb-1">
+                <label htmlFor="rep-phone" className="block text-xs font-medium text-[var(--theme-ink-secondary)] mb-1">
                   {mCopy.replacePhoneLabel}
                 </label>
                 <input
@@ -999,11 +999,11 @@ export function MembersPaymentsSection({
                   value={replacePhone}
                   onChange={(e) => setReplacePhone(e.target.value)}
                   placeholder="09120000000"
-                  className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm font-mono-tabular text-left"
+                  className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[var(--theme-ink)] font-mono-tabular text-left focus:outline-none focus:border-[var(--theme-primary)] focus:bg-[var(--theme-surface-card)]"
                 />
               </div>
               {replaceTarget.contributionStatus === 'admin_verified' && (
-                <label className="flex items-start gap-2.5 text-xs text-[#404844] cursor-pointer">
+                <label className="flex items-start gap-2.5 text-xs text-[var(--theme-ink-secondary)] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={transferPayment}
@@ -1014,7 +1014,7 @@ export function MembersPaymentsSection({
                 </label>
               )}
               {replaceError && (
-                <div role="alert" className="rounded-xl bg-[#FEF2F2] border border-[#DC2626]/30 px-3 py-2 text-xs text-[#B91C1C]">
+                <div role="alert" className="rounded-xl bg-[var(--theme-danger-bg)] border border-[var(--theme-danger-border)] px-3 py-2 text-xs text-[var(--theme-danger-text)]">
                   {replaceError}
                 </div>
               )}
@@ -1022,14 +1022,14 @@ export function MembersPaymentsSection({
                 <button
                   type="button"
                   onClick={() => setReplaceTarget(null)}
-                  className="min-h-[42px] px-4 rounded-xl border border-[var(--theme-border-strong)] text-xs font-semibold text-[#171B19]"
+                  className="min-h-[42px] px-4 rounded-xl border border-[var(--theme-border-strong)] text-xs font-semibold text-[var(--theme-ink)] hover:bg-[var(--theme-surface-alt)]"
                 >
                   {t.actions.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={replaceBusy}
-                  className="min-h-[42px] px-5 rounded-xl bg-[var(--theme-primary)] text-white text-xs font-semibold hover:bg-[var(--theme-primary-hover)] disabled:opacity-60"
+                  className="min-h-[42px] px-5 rounded-xl bg-[var(--theme-primary)] text-[var(--theme-on-primary)] text-xs font-semibold hover:bg-[var(--theme-primary-hover)] disabled:opacity-60"
                 >
                   {mCopy.confirmReplaceBtn}
                 </button>
@@ -1047,16 +1047,16 @@ export function MembersPaymentsSection({
           aria-labelledby="remove-member-title"
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-xs p-0 sm:p-4"
         >
-          <div className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-2xl border border-[var(--theme-border)] p-6 space-y-4">
-            <h2 id="remove-member-title" className="text-lg font-bold text-[#171B19]">
+          <div className="w-full sm:max-w-md glass-modal rounded-t-3xl sm:rounded-2xl p-6 space-y-4">
+            <h2 id="remove-member-title" className="text-lg font-bold text-[var(--theme-ink)]">
               {mCopy.removeConfirmTitle}
             </h2>
-            <p className="text-sm text-[#555E59] leading-relaxed">
+            <p className="text-sm text-[var(--theme-ink-muted)] leading-relaxed">
               {mCopy.removeConfirmDesc}{' '}
-              <strong className="text-[#171B19]">{removeTarget.name}</strong> ({removeTarget.email})
+              <strong className="text-[var(--theme-ink)]">{removeTarget.name}</strong> ({removeTarget.email})
             </p>
             {removeError && (
-              <div role="alert" className="rounded-xl bg-[#FEF2F2] border border-[#DC2626]/30 px-3 py-2 text-xs text-[#B91C1C]">
+              <div role="alert" className="rounded-xl bg-[var(--theme-danger-bg)] border border-[var(--theme-danger-border)] px-3 py-2 text-xs text-[var(--theme-danger-text)]">
                 {removeError}
               </div>
             )}
@@ -1064,7 +1064,7 @@ export function MembersPaymentsSection({
               <button
                 type="button"
                 onClick={() => setRemoveTarget(null)}
-                className="min-h-[42px] px-4 rounded-xl border border-[var(--theme-border-strong)] text-xs font-semibold text-[#171B19]"
+                className="min-h-[42px] px-4 rounded-xl border border-[var(--theme-border-strong)] text-xs font-semibold text-[var(--theme-ink)] hover:bg-[var(--theme-surface-alt)]"
               >
                 {t.actions.cancel}
               </button>
@@ -1072,7 +1072,7 @@ export function MembersPaymentsSection({
                 type="button"
                 disabled={removeBusy}
                 onClick={handleConfirmRemove}
-                className="min-h-[42px] px-4 rounded-xl bg-[#B91C1C] text-white text-xs font-semibold hover:bg-[#991B1B] disabled:opacity-60"
+                className="min-h-[42px] px-4 rounded-xl bg-[var(--theme-danger-solid)] text-white text-xs font-semibold hover:bg-[var(--theme-danger-solid-hover)] disabled:opacity-60"
               >
                 {mCopy.confirmRemoveBtn}
               </button>

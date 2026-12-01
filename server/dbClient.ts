@@ -46,7 +46,7 @@ const POSTGRES_SCHEMA_STATEMENTS = [
     password_hash TEXT NOT NULL,
     salt TEXT NOT NULL,
     is_demo INTEGER NOT NULL DEFAULT 0,
-    theme TEXT NOT NULL DEFAULT 'forest',
+    theme TEXT NOT NULL DEFAULT 'obsidian',
     created_at TEXT NOT NULL
   )`,
   `CREATE TABLE IF NOT EXISTS sessions (
@@ -140,7 +140,7 @@ const POSTGRES_SCHEMA_STATEMENTS = [
     created_at TEXT NOT NULL
   )`,
   `ALTER TABLE funds ADD COLUMN IF NOT EXISTS deleted_at TEXT DEFAULT NULL`,
-  `ALTER TABLE users ADD COLUMN IF NOT EXISTS theme TEXT NOT NULL DEFAULT 'forest'`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS theme TEXT NOT NULL DEFAULT 'obsidian'`,
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS bio TEXT NOT NULL DEFAULT ''`,
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT NOT NULL DEFAULT ''`,
   `ALTER TABLE sessions ADD COLUMN IF NOT EXISTS active_role TEXT DEFAULT NULL`,
@@ -292,7 +292,7 @@ async function initSqlite(): Promise<void> {
       password_hash TEXT NOT NULL,
       salt TEXT NOT NULL,
       is_demo INTEGER NOT NULL DEFAULT 0,
-      theme TEXT NOT NULL DEFAULT 'forest',
+      theme TEXT NOT NULL DEFAULT 'obsidian',
       created_at TEXT NOT NULL
     );
 
@@ -414,7 +414,7 @@ async function initSqlite(): Promise<void> {
 
   const userColumns = db.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>;
   if (!userColumns.some((c) => c.name === 'theme')) {
-    db.exec("ALTER TABLE users ADD COLUMN theme TEXT NOT NULL DEFAULT 'forest'");
+    db.exec("ALTER TABLE users ADD COLUMN theme TEXT NOT NULL DEFAULT 'obsidian'");
   }
   if (!userColumns.some((c) => c.name === 'bio')) {
     db.exec("ALTER TABLE users ADD COLUMN bio TEXT NOT NULL DEFAULT ''");

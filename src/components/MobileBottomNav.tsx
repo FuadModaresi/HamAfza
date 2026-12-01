@@ -39,7 +39,7 @@ export function MobileBottomNav({ lang, activeTab, onSelectTab }: MobileBottomNa
             onClick={() => onSelectTab(item.id)}
             aria-current={active ? 'page' : undefined}
             className={`min-h-[48px] flex flex-col items-center justify-center gap-1 rounded-xl transition-colors px-0.5 ${
-              active ? 'text-[var(--theme-primary)]' : 'text-[#555E59] hover:text-[#171B19]'
+              active ? 'text-[var(--theme-primary)]' : 'text-[var(--theme-ink-muted)] hover:text-[var(--theme-ink)]'
             }`}
           >
             <Icon className="w-5 h-5" aria-hidden="true" />

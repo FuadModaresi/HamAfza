@@ -146,16 +146,16 @@ export function ProfileModal({ lang, open, user, onClose, onSave }: ProfileModal
 
         <div className="flex items-start justify-between gap-4">
           <div className="space-y-1">
-            <h2 id="profile-modal-title" className="text-lg font-bold text-[#171B19]">
+            <h2 id="profile-modal-title" className="text-lg font-bold text-[var(--theme-ink)]">
               {p.modalTitle}
             </h2>
-            <p className="text-xs text-[#555E59] leading-relaxed">{p.modalSubtitle}</p>
+            <p className="text-xs text-[var(--theme-ink-muted)] leading-relaxed">{p.modalSubtitle}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label={t.actions.close}
-            className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-[#555E59] hover:bg-[var(--theme-surface-alt)] shrink-0"
+            className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-[var(--theme-ink-muted)] hover:bg-[var(--theme-surface-alt)] shrink-0"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -167,7 +167,7 @@ export function ProfileModal({ lang, open, user, onClose, onSave }: ProfileModal
             <div className="flex items-center gap-4">
               <UserAvatar name={name || user.name} avatarUrl={avatarUrl} size="xl" />
               <div className="flex-1 min-w-0 space-y-2">
-                <p className="text-xs font-semibold text-[#171B19]">{p.avatarLabel}</p>
+                <p className="text-xs font-semibold text-[var(--theme-ink)]">{p.avatarLabel}</p>
                 <div className="flex flex-wrap items-center gap-2">
                   <input
                     ref={fileInputRef}
@@ -180,7 +180,7 @@ export function ProfileModal({ lang, open, user, onClose, onSave }: ProfileModal
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl border border-[var(--theme-border-strong)] bg-white text-xs font-semibold text-[#171B19] hover:bg-[var(--theme-surface-alt)] transition-colors"
+                    className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-card)] text-xs font-semibold text-[var(--theme-ink)] hover:bg-[var(--theme-surface-alt)] transition-colors"
                   >
                     <Upload className="w-3.5 h-3.5 text-[var(--theme-primary)]" aria-hidden="true" />
                     <span>{p.uploadPhoto}</span>
@@ -189,7 +189,7 @@ export function ProfileModal({ lang, open, user, onClose, onSave }: ProfileModal
                     <button
                       type="button"
                       onClick={() => setAvatarUrl('')}
-                      className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl text-xs font-medium text-[#B91C1C] hover:bg-[#FEF2F2] transition-colors"
+                      className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl text-xs font-medium text-[var(--theme-danger-text)] hover:bg-[var(--theme-danger-bg)] transition-colors"
                     >
                       <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>{p.removePhoto}</span>
@@ -200,7 +200,7 @@ export function ProfileModal({ lang, open, user, onClose, onSave }: ProfileModal
             </div>
 
             <div className="space-y-1.5 pt-2 border-t border-[var(--theme-border)]">
-              <p className="text-[11px] font-medium text-[#555E59]">{p.presetsLabel}</p>
+              <p className="text-[11px] font-medium text-[var(--theme-ink-muted)]">{p.presetsLabel}</p>
               <div
                 role="radiogroup"
                 aria-label={p.presetsLabel}
@@ -220,7 +220,7 @@ export function ProfileModal({ lang, open, user, onClose, onSave }: ProfileModal
                       onClick={() => setAvatarUrl(preset.id)}
                       className={`min-h-[44px] rounded-xl flex items-center justify-center border transition-all ${
                         selected
-                          ? 'border-[var(--theme-primary)] bg-white ring-2 ring-[var(--theme-primary)]/30'
+                          ? 'border-[var(--theme-primary)] bg-[var(--theme-surface-card)] ring-2 ring-[var(--theme-primary)]/30'
                           : 'border-transparent hover:border-[var(--theme-border-strong)]'
                       }`}
                     >
@@ -229,13 +229,13 @@ export function ProfileModal({ lang, open, user, onClose, onSave }: ProfileModal
                   );
                 })}
               </div>
-              <p className="text-[11px] text-[#6B736E]">{p.uploadHint}</p>
+              <p className="text-[11px] text-[var(--theme-ink-subtle)]">{p.uploadHint}</p>
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="profile-name" className="block text-xs font-medium text-[#404844] mb-1.5">
+              <label htmlFor="profile-name" className="block text-xs font-medium text-[var(--theme-ink-secondary)] mb-1.5">
                 {p.nameLabel}
               </label>
               <input
@@ -245,12 +245,12 @@ export function ProfileModal({ lang, open, user, onClose, onSave }: ProfileModal
                 maxLength={MAX_PROFILE_NAME_LENGTH}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[#171B19] focus:outline-none focus:border-[var(--theme-primary)] focus:bg-white"
+                className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[var(--theme-ink)] focus:outline-none focus:border-[var(--theme-primary)] focus:bg-[var(--theme-surface-card)]"
               />
             </div>
 
             <div>
-              <label htmlFor="profile-phone" className="block text-xs font-medium text-[#404844] mb-1.5">
+              <label htmlFor="profile-phone" className="block text-xs font-medium text-[var(--theme-ink-secondary)] mb-1.5">
                 {p.phoneLabel}
               </label>
               <input
@@ -261,13 +261,13 @@ export function ProfileModal({ lang, open, user, onClose, onSave }: ProfileModal
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder={p.phonePlaceholder}
-                className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm font-mono-tabular text-left text-[#171B19] focus:outline-none focus:border-[var(--theme-primary)] focus:bg-white"
+                className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm font-mono-tabular text-left text-[var(--theme-ink)] focus:outline-none focus:border-[var(--theme-primary)] focus:bg-[var(--theme-surface-card)]"
               />
             </div>
           </div>
 
           <div>
-            <label htmlFor="profile-email" className="block text-xs font-medium text-[#404844] mb-1.5">
+            <label htmlFor="profile-email" className="block text-xs font-medium text-[var(--theme-ink-secondary)] mb-1.5">
               {p.emailLabel}
             </label>
             <input
@@ -277,16 +277,16 @@ export function ProfileModal({ lang, open, user, onClose, onSave }: ProfileModal
               value={user.email}
               readOnly
               disabled
-              className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-surface-alt)] text-sm text-[#555E59] text-left cursor-not-allowed"
+              className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-surface-alt)] text-sm text-[var(--theme-ink-muted)] text-left cursor-not-allowed"
             />
           </div>
 
           <div>
             <div className="flex items-center justify-between gap-2 mb-1.5">
-              <label htmlFor="profile-bio" className="block text-xs font-medium text-[#404844]">
+              <label htmlFor="profile-bio" className="block text-xs font-medium text-[var(--theme-ink-secondary)]">
                 {p.bioLabel}
               </label>
-              <span className="text-[11px] text-[#6B736E] tabular-nums">
+              <span className="text-[11px] text-[var(--theme-ink-subtle)] tabular-nums">
                 {formatNumber(bio.length, lang)} / {formatNumber(MAX_PROFILE_BIO_LENGTH, lang)}
               </span>
             </div>
@@ -297,14 +297,14 @@ export function ProfileModal({ lang, open, user, onClose, onSave }: ProfileModal
               value={bio}
               onChange={(e) => setBio(e.target.value)}
               placeholder={p.bioPlaceholder}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[#171B19] leading-relaxed focus:outline-none focus:border-[var(--theme-primary)] focus:bg-white resize-none"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[var(--theme-ink)] leading-relaxed focus:outline-none focus:border-[var(--theme-primary)] focus:bg-[var(--theme-surface-card)] resize-none"
             />
           </div>
 
           {error && (
             <div
               role="alert"
-              className="rounded-xl bg-[#FEF2F2] border border-[#DC2626]/30 px-3.5 py-2.5 text-xs font-medium text-[#B91C1C]"
+              className="rounded-xl bg-[var(--theme-danger-bg)] border border-[var(--theme-danger-border)] px-3.5 py-2.5 text-xs font-medium text-[var(--theme-danger-text)]"
             >
               {error}
             </div>
@@ -314,14 +314,14 @@ export function ProfileModal({ lang, open, user, onClose, onSave }: ProfileModal
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[44px] px-4 rounded-xl border border-[var(--theme-border-strong)] text-xs font-semibold text-[#171B19] hover:bg-[var(--theme-surface-alt)]"
+              className="min-h-[44px] px-4 rounded-xl border border-[var(--theme-border-strong)] text-xs font-semibold text-[var(--theme-ink)] hover:bg-[var(--theme-surface-alt)]"
             >
               {t.actions.cancel}
             </button>
             <button
               type="submit"
               disabled={busy}
-              className="min-h-[44px] px-5 rounded-xl bg-[var(--theme-primary)] text-white text-xs font-semibold hover:bg-[var(--theme-primary-hover)] disabled:opacity-60"
+              className="min-h-[44px] px-5 rounded-xl bg-[var(--theme-primary)] text-[var(--theme-on-primary)] text-xs font-semibold hover:bg-[var(--theme-primary-hover)] disabled:opacity-60"
             >
               {busy ? p.saving : p.saveChanges}
             </button>

@@ -42,7 +42,7 @@ export function RoleSelectView({
   };
 
   return (
-    <div className="min-h-screen glass-app-bg text-[#171B19] flex flex-col">
+    <div className="min-h-screen glass-app-bg text-[var(--theme-ink)] flex flex-col">
       <header className="w-full max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
         <BrandLogo lang={lang} />
 
@@ -50,7 +50,7 @@ export function RoleSelectView({
           <button
             type="button"
             onClick={onOpenProfile}
-            className="inline-flex items-center gap-2 min-h-[40px] px-3 rounded-xl glass-panel-soft text-xs font-medium text-[#171B19] hover:bg-white/65 transition-colors"
+            className="inline-flex items-center gap-2 min-h-[40px] px-3 rounded-xl glass-panel-soft text-xs font-medium text-[var(--theme-ink)] hover:bg-[var(--theme-surface-alt)] transition-colors"
           >
             <Pencil className="w-3.5 h-3.5 text-[var(--theme-primary)]" aria-hidden="true" />
             <span className="hidden sm:inline">{t.profile.editButton}</span>
@@ -59,7 +59,7 @@ export function RoleSelectView({
           <button
             type="button"
             onClick={onToggleLang}
-            className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl glass-panel-soft text-xs font-medium text-[#171B19] hover:bg-white/65 transition-colors"
+            className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl glass-panel-soft text-xs font-medium text-[var(--theme-ink)] hover:bg-[var(--theme-surface-alt)] transition-colors"
           >
             <Globe className="w-3.5 h-3.5 text-[var(--theme-primary)]" aria-hidden="true" />
             <span>{lang === 'fa' ? 'EN' : 'FA'}</span>
@@ -69,7 +69,7 @@ export function RoleSelectView({
             type="button"
             onClick={onLogout}
             aria-label={t.actions.signOut}
-            className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl border border-[#FECACA] bg-white/65 backdrop-blur-md text-xs font-medium text-[#B91C1C] hover:bg-[#FEF2F2] transition-colors"
+            className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl border border-[var(--theme-danger-border)] bg-[var(--theme-danger-bg)] text-xs font-medium text-[var(--theme-danger-text)] hover:opacity-90 transition-opacity"
           >
             <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
             <span className="hidden sm:inline">{t.actions.signOut}</span>
@@ -83,22 +83,22 @@ export function RoleSelectView({
           <div className="glass-panel rounded-2xl p-4 sm:p-5 flex items-center gap-3.5">
             <UserAvatar name={user.name} avatarUrl={user.avatarUrl} size="md" />
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-bold text-[#171B19] truncate">{user.name}</p>
-              <p className="text-xs text-[#555E59] truncate">
+              <p className="text-sm font-bold text-[var(--theme-ink)] truncate">{user.name}</p>
+              <p className="text-xs text-[var(--theme-ink-muted)] truncate">
                 <span dir="ltr">{user.email}</span>
               </p>
             </div>
           </div>
 
           <div className="space-y-1.5 text-center sm:text-start">
-            <h1 className="text-2xl sm:text-3xl font-bold text-[#171B19]">{rs.title}</h1>
-            <p className="text-sm text-[#555E59] leading-relaxed">{rs.subtitle}</p>
+            <h1 className="text-2xl sm:text-3xl font-bold text-[var(--theme-ink)]">{rs.title}</h1>
+            <p className="text-sm text-[var(--theme-ink-muted)] leading-relaxed">{rs.subtitle}</p>
           </div>
 
           {error && (
             <div
               role="alert"
-              className="rounded-2xl border border-[#DC2626]/30 bg-[#FEF2F2] px-4 py-3 text-xs font-medium text-[#B91C1C]"
+              className="rounded-2xl border border-[var(--theme-danger-border)] bg-[var(--theme-danger-bg)] px-4 py-3 text-xs font-medium text-[var(--theme-danger-text)]"
             >
               {error}
             </div>
@@ -112,10 +112,10 @@ export function RoleSelectView({
                   <Shield className="w-6 h-6" aria-hidden="true" />
                 </div>
                 <div className="space-y-1.5">
-                  <h2 className="text-lg font-bold text-[#171B19]">{rs.adminTitle}</h2>
-                  <p className="text-xs sm:text-sm text-[#555E59] leading-relaxed">{rs.adminDesc}</p>
+                  <h2 className="text-lg font-bold text-[var(--theme-ink)]">{rs.adminTitle}</h2>
+                  <p className="text-xs sm:text-sm text-[var(--theme-ink-muted)] leading-relaxed">{rs.adminDesc}</p>
                 </div>
-                <p className="text-xs font-medium text-[var(--theme-primary)] bg-[var(--theme-surface-soft)]/70 border border-[var(--theme-border)] rounded-xl px-3 py-2">
+                <p className="text-xs font-medium text-[var(--theme-primary)] bg-[var(--theme-surface-soft)]/75 border border-[var(--theme-border)] rounded-xl px-3 py-2">
                   {rs.adminIsolationNote}
                 </p>
               </div>
@@ -124,7 +124,7 @@ export function RoleSelectView({
                 type="button"
                 disabled={busyRole !== null}
                 onClick={() => handlePick('admin')}
-                className="w-full min-h-[48px] px-4 rounded-xl bg-[var(--theme-primary)] text-white text-sm font-semibold hover:bg-[var(--theme-primary-hover)] disabled:opacity-60 transition-colors"
+                className="w-full min-h-[48px] px-4 rounded-xl bg-[var(--theme-primary)] text-[var(--theme-on-primary)] text-sm font-semibold hover:bg-[var(--theme-primary-hover)] disabled:opacity-60 transition-colors"
               >
                 {busyRole === 'admin' ? rs.switching : rs.adminEnter}
               </button>
@@ -137,10 +137,10 @@ export function RoleSelectView({
                   <Users className="w-6 h-6" aria-hidden="true" />
                 </div>
                 <div className="space-y-1.5">
-                  <h2 className="text-lg font-bold text-[#171B19]">{rs.memberTitle}</h2>
-                  <p className="text-xs sm:text-sm text-[#555E59] leading-relaxed">{rs.memberDesc}</p>
+                  <h2 className="text-lg font-bold text-[var(--theme-ink)]">{rs.memberTitle}</h2>
+                  <p className="text-xs sm:text-sm text-[var(--theme-ink-muted)] leading-relaxed">{rs.memberDesc}</p>
                 </div>
-                <p className="text-xs font-medium text-[#404844] bg-[var(--theme-surface-soft)] border border-[var(--theme-border)] rounded-xl px-3 py-2">
+                <p className="text-xs font-medium text-[var(--theme-ink-secondary)] bg-[var(--theme-surface-soft)] border border-[var(--theme-border)] rounded-xl px-3 py-2">
                   {rs.memberInviteNote}
                 </p>
                 {pendingInviteCode && (
@@ -155,7 +155,7 @@ export function RoleSelectView({
                 type="button"
                 disabled={busyRole !== null}
                 onClick={() => handlePick('member')}
-                className="w-full min-h-[48px] px-4 rounded-xl border border-[var(--theme-primary)] bg-[var(--theme-surface-soft)] text-[var(--theme-primary)] text-sm font-semibold hover:bg-[var(--theme-primary)] hover:text-white disabled:opacity-60 transition-colors"
+                className="w-full min-h-[48px] px-4 rounded-xl border border-[var(--theme-primary)] bg-[var(--theme-surface-soft)] text-[var(--theme-primary)] text-sm font-semibold hover:bg-[var(--theme-primary)] hover:text-[var(--theme-on-primary)] disabled:opacity-60 transition-colors"
               >
                 {busyRole === 'member' ? rs.switching : rs.memberEnter}
               </button>

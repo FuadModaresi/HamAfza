@@ -47,7 +47,7 @@ export function TopBar({
           }}
           className="inline-flex items-center rounded-lg shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--theme-primary)]"
         >
-          <BrandLogo lang={lang} />
+          <BrandLogo lang={lang} animated3d />
         </a>
 
         {/* Zone 2: 4 clean single-line navigation links */}
@@ -65,7 +65,7 @@ export function TopBar({
                 className={`relative py-2 text-sm font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[var(--theme-primary)] ${
                   active
                     ? 'text-[var(--theme-primary)] font-semibold'
-                    : 'text-[#555E59] hover:text-[#171B19]'
+                    : 'text-[var(--theme-ink-muted)] hover:text-[var(--theme-ink)]'
                 }`}
               >
                 <span>{item.label}</span>
@@ -86,7 +86,7 @@ export function TopBar({
             <button
               type="button"
               onClick={onCreateFund}
-              className="inline-flex items-center gap-1.5 min-h-[40px] md:min-h-[42px] px-4 rounded-xl bg-[var(--theme-primary)] text-white text-xs sm:text-sm font-semibold hover:bg-[var(--theme-primary-hover)] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--theme-primary)]"
+              className="inline-flex items-center gap-1.5 min-h-[40px] md:min-h-[42px] px-4 rounded-xl bg-[var(--theme-primary)] text-[var(--theme-on-primary)] text-xs sm:text-sm font-semibold hover:bg-[var(--theme-primary-hover)] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--theme-primary)]"
             >
               <Plus className="w-4 h-4" aria-hidden="true" />
               <span>{t.actions.createFund}</span>
@@ -95,7 +95,7 @@ export function TopBar({
             <button
               type="button"
               onClick={onJoinFund}
-              className="inline-flex items-center gap-1.5 min-h-[40px] md:min-h-[42px] px-4 rounded-xl bg-[var(--theme-primary)] text-white text-xs sm:text-sm font-semibold hover:bg-[var(--theme-primary-hover)] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--theme-primary)]"
+              className="inline-flex items-center gap-1.5 min-h-[40px] md:min-h-[42px] px-4 rounded-xl bg-[var(--theme-primary)] text-[var(--theme-on-primary)] text-xs sm:text-sm font-semibold hover:bg-[var(--theme-primary-hover)] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--theme-primary)]"
             >
               <Ticket className="w-4 h-4" aria-hidden="true" />
               <span>{t.actions.joinFund}</span>

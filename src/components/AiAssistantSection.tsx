@@ -33,7 +33,7 @@ function renderInlineBold(text: string): React.ReactNode[] {
   return parts.map((part, idx) => {
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
       return (
-        <strong key={idx} className="font-bold text-[#111513]">
+        <strong key={idx} className="font-bold text-[var(--theme-ink)]">
           {part.slice(2, -2)}
         </strong>
       );
@@ -77,7 +77,7 @@ function renderFormattedProse(content: string): React.ReactNode {
 
     if (/^#{1,3}\s+/.test(trimmed)) {
       blocks.push(
-        <h3 key={`h-${idx}`} className="text-base font-bold text-[#111513] pt-1">
+        <h3 key={`h-${idx}`} className="text-base font-bold text-[var(--theme-ink)] pt-1">
           {renderInlineBold(trimmed.replace(/^#{1,3}\s+/, ''))}
         </h3>
       );
@@ -295,15 +295,15 @@ export function AiAssistantSection({ lang, fund }: AiAssistantSectionProps) {
         }`}
       >
         {/* Header */}
-        <div className="px-5 py-4 sm:px-7 sm:py-5 border-b border-white/50 flex items-start sm:items-center justify-between gap-4 shrink-0 bg-white/35">
+        <div className="px-5 py-4 sm:px-7 sm:py-5 border-b border-[var(--theme-border)] flex items-start sm:items-center justify-between gap-4 shrink-0 bg-[var(--theme-surface-soft)]/70">
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-              <h1 className="text-lg sm:text-xl font-bold text-[#171B19] tracking-tight">
+              <h1 className="text-lg sm:text-xl font-bold text-[var(--theme-ink)] tracking-tight">
                 {t.assistant.title}
               </h1>
               {fund && (
                 <>
-                  <span aria-hidden="true" className="text-[#9CA39F] text-xs">
+                  <span aria-hidden="true" className="text-[var(--theme-ink-subtle)] text-xs">
                     ·
                   </span>
                   <span className="text-xs font-semibold text-[var(--theme-primary)] truncate">
@@ -312,7 +312,7 @@ export function AiAssistantSection({ lang, fund }: AiAssistantSectionProps) {
                 </>
               )}
             </div>
-            <p className="text-xs sm:text-sm text-[#555E59] leading-relaxed">
+            <p className="text-xs sm:text-sm text-[var(--theme-ink-muted)] leading-relaxed">
               {t.assistant.subtitle}
             </p>
           </div>
@@ -323,7 +323,7 @@ export function AiAssistantSection({ lang, fund }: AiAssistantSectionProps) {
                 type="button"
                 disabled={loading}
                 onClick={handleResetChat}
-                className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-xs font-semibold text-[#171B19] hover:bg-[var(--theme-surface-alt)] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-xs font-semibold text-[var(--theme-ink)] hover:bg-[var(--theme-surface-alt)] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
               >
                 <RotateCcw className="w-3.5 h-3.5 text-[var(--theme-primary)]" aria-hidden="true" />
                 <span className="hidden sm:inline">{t.assistant.newChat}</span>
@@ -333,7 +333,7 @@ export function AiAssistantSection({ lang, fund }: AiAssistantSectionProps) {
               type="button"
               onClick={() => setExpanded((prev) => !prev)}
               aria-label={expanded ? t.assistant.collapseCanvas : t.assistant.expandCanvas}
-              className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-xs font-semibold text-[#171B19] hover:bg-[var(--theme-surface-alt)] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-xs font-semibold text-[var(--theme-ink)] hover:bg-[var(--theme-surface-alt)] transition-colors whitespace-nowrap shrink-0"
             >
               {expanded ? (
                 <Minimize2 className="w-3.5 h-3.5 text-[var(--theme-primary)]" aria-hidden="true" />
@@ -348,14 +348,14 @@ export function AiAssistantSection({ lang, fund }: AiAssistantSectionProps) {
         </div>
 
         {/* Starter Prompt Strip */}
-        <div className="px-5 py-2.5 sm:px-7 border-b border-white/45 bg-white/25 flex items-center gap-2 overflow-x-auto sm:flex-wrap shrink-0">
+        <div className="px-5 py-2.5 sm:px-7 border-b border-[var(--theme-border)] bg-[var(--theme-surface-soft)]/50 flex items-center gap-2 overflow-x-auto sm:flex-wrap shrink-0">
           {t.assistant.quickPrompts.map((q) => (
             <button
               key={q}
               type="button"
               disabled={loading}
               onClick={() => sendPrompt(q)}
-              className="min-h-[36px] px-3.5 py-1.5 rounded-xl border border-white/70 bg-white/60 backdrop-blur-sm text-xs font-medium text-[#171B19] hover:border-[var(--theme-primary)] hover:text-[var(--theme-primary)] transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
+              className="min-h-[36px] px-3.5 py-1.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-card)] text-xs font-medium text-[var(--theme-ink)] hover:border-[var(--theme-primary)] hover:text-[var(--theme-primary)] transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
             >
               {q}
             </button>
@@ -372,8 +372,8 @@ export function AiAssistantSection({ lang, fund }: AiAssistantSectionProps) {
             if (isUser) {
               return (
                 <div key={msg.id} className="w-full flex justify-end">
-                  <div className="max-w-[92%] sm:max-w-[76%] rounded-2xl bg-[var(--theme-primary)] text-white px-5 py-3.5 space-y-1.5">
-                    <div className="flex items-center justify-between gap-4 text-[11px] text-white/80">
+                  <div className="max-w-[92%] sm:max-w-[76%] rounded-2xl bg-[var(--theme-primary)] text-[var(--theme-on-primary)] px-5 py-3.5 space-y-1.5">
+                    <div className="flex items-center justify-between gap-4 text-[11px] opacity-80">
                       <span className="inline-flex items-center gap-1.5 font-semibold">
                         <User className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>{t.assistant.youAuthor}</span>
@@ -402,15 +402,15 @@ export function AiAssistantSection({ lang, fund }: AiAssistantSectionProps) {
                       <Bot className="w-4 h-4" aria-hidden="true" />
                     </div>
                     <div className="flex flex-wrap items-center gap-2 min-w-0">
-                      <span className="text-xs sm:text-sm font-bold text-[#171B19]">
+                      <span className="text-xs sm:text-sm font-bold text-[var(--theme-ink)]">
                         {t.assistant.assistantAuthor}
                       </span>
                       {timeLabel && (
                         <>
-                          <span aria-hidden="true" className="text-[#9CA39F] text-xs">
+                          <span aria-hidden="true" className="text-[var(--theme-ink-subtle)] text-xs">
                             ·
                           </span>
-                          <span className="text-xs text-[#6B736E] tabular-nums">{timeLabel}</span>
+                          <span className="text-xs text-[var(--theme-ink-subtle)] tabular-nums">{timeLabel}</span>
                         </>
                       )}
                     </div>
@@ -419,7 +419,7 @@ export function AiAssistantSection({ lang, fund }: AiAssistantSectionProps) {
                   <button
                     type="button"
                     onClick={() => handleCopyMessage(msg.id, msg.content)}
-                    className="inline-flex items-center gap-1.5 min-h-[34px] px-2.5 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-surface-soft)] text-xs font-medium text-[#404844] hover:border-[var(--theme-primary)] hover:text-[var(--theme-primary)] transition-colors whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 min-h-[34px] px-2.5 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-surface-soft)] text-xs font-medium text-[var(--theme-ink-secondary)] hover:border-[var(--theme-primary)] hover:text-[var(--theme-primary)] transition-colors whitespace-nowrap shrink-0"
                   >
                     {copied ? (
                       <Check className="w-3.5 h-3.5 text-[var(--theme-primary)]" aria-hidden="true" />
@@ -432,7 +432,7 @@ export function AiAssistantSection({ lang, fund }: AiAssistantSectionProps) {
 
                 <div
                   dir="auto"
-                  className="text-[15px] sm:text-base text-[#171B19] max-w-[74ch]"
+                  className="text-[15px] sm:text-base text-[var(--theme-ink)] max-w-[74ch]"
                 >
                   {renderFormattedProse(msg.content)}
                 </div>
@@ -452,14 +452,14 @@ export function AiAssistantSection({ lang, fund }: AiAssistantSectionProps) {
                 <div className="w-8 h-8 rounded-xl bg-[var(--theme-primary)]/10 text-[var(--theme-primary)] flex items-center justify-center shrink-0">
                   <Bot className="w-4 h-4" aria-hidden="true" />
                 </div>
-                <span className="text-sm font-medium text-[#555E59]">{t.assistant.analyzing}</span>
+                <span className="text-sm font-medium text-[var(--theme-ink-muted)]">{t.assistant.analyzing}</span>
               </div>
             )}
 
           {error && (
             <div
               role="alert"
-              className="rounded-xl border border-[#DC2626]/30 bg-[#FEF2F2] px-4 py-3 text-sm font-medium text-[#B91C1C]"
+              className="rounded-xl border border-[var(--theme-danger-border)] bg-[var(--theme-danger-bg)] px-4 py-3 text-sm font-medium text-[var(--theme-danger-text)]"
             >
               {error}
             </div>
@@ -470,7 +470,7 @@ export function AiAssistantSection({ lang, fund }: AiAssistantSectionProps) {
         {/* Multi-line Composer */}
         <form
           onSubmit={handleSubmit}
-          className="px-4 py-3.5 sm:px-7 sm:py-4 border-t border-white/50 bg-white/40 flex items-end gap-3 shrink-0"
+          className="px-4 py-3.5 sm:px-7 sm:py-4 border-t border-[var(--theme-border)] bg-[var(--theme-surface-soft)]/70 flex items-end gap-3 shrink-0"
         >
           <label htmlFor="ai-chat-input" className="sr-only">
             {t.assistant.placeholder}
@@ -486,13 +486,13 @@ export function AiAssistantSection({ lang, fund }: AiAssistantSectionProps) {
             }}
             onKeyDown={handleComposerKeyDown}
             placeholder={t.assistant.placeholder}
-            className="flex-1 min-h-[54px] max-h-[144px] py-3 px-4 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-[15px] leading-relaxed text-[#171B19] resize-none focus:outline-none focus:border-[var(--theme-primary)] focus:bg-white transition-colors"
+            className="flex-1 min-h-[54px] max-h-[144px] py-3 px-4 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-card)] text-[15px] leading-relaxed text-[var(--theme-ink)] resize-none focus:outline-none focus:border-[var(--theme-primary)] transition-colors"
           />
           <button
             type="submit"
             disabled={loading || !input.trim()}
             aria-label={t.actions.send}
-            className="inline-flex items-center justify-center gap-2 min-h-[54px] px-5 sm:px-6 rounded-xl bg-[var(--theme-primary)] text-white text-sm font-semibold hover:bg-[var(--theme-primary-hover)] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-2 min-h-[54px] px-5 sm:px-6 rounded-xl bg-[var(--theme-primary)] text-[var(--theme-on-primary)] text-sm font-semibold hover:bg-[var(--theme-primary-hover)] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
           >
             <Send className="w-4 h-4" aria-hidden="true" />
             <span>{t.actions.send}</span>

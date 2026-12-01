@@ -140,15 +140,29 @@ export function LuckySpinSection({ lang, theme, user, fund }: LuckySpinSectionPr
   const visibleTodayResult = isSpinning ? null : todaySpin;
   const spinAvailable = !isSpinning && canSpinToday(history, todayKey);
 
-  const sliceFills = useMemo(
-    () => [
-      'rgba(255, 255, 255, 0.94)',
+  const sliceFills = useMemo(() => {
+    if (themeDef.isDark) {
+      return [
+        `color-mix(in srgb, ${themeDef.primaryHex} 14%, ${themeDef.surfaceAltHex})`,
+        themeDef.surfaceAltHex,
+        `color-mix(in srgb, ${themeDef.accentHex} 20%, ${themeDef.surfaceCardHex})`,
+        `color-mix(in srgb, ${themeDef.primaryHex} 8%, ${themeDef.surfaceSoftHex})`,
+      ];
+    }
+    return [
+      themeDef.surfaceCardHex,
       themeDef.surfaceAltHex,
-      `color-mix(in srgb, ${themeDef.primaryHex} 14%, #FFFFFF)`,
-      `color-mix(in srgb, ${themeDef.accentHex} 16%, #FFFFFF)`,
-    ],
-    [themeDef.surfaceAltHex, themeDef.primaryHex, themeDef.accentHex]
-  );
+      `color-mix(in srgb, ${themeDef.primaryHex} 14%, ${themeDef.surfaceCardHex})`,
+      `color-mix(in srgb, ${themeDef.accentHex} 16%, ${themeDef.surfaceCardHex})`,
+    ];
+  }, [
+    themeDef.isDark,
+    themeDef.surfaceCardHex,
+    themeDef.surfaceSoftHex,
+    themeDef.surfaceAltHex,
+    themeDef.primaryHex,
+    themeDef.accentHex,
+  ]);
 
   const confettiColors = useMemo(
     () => [
@@ -234,10 +248,10 @@ export function LuckySpinSection({ lang, theme, user, fund }: LuckySpinSectionPr
                   {t.spin.participantsLabel}: {formatNumber(participants.length, lang)}
                 </span>
               </div>
-              <h1 className="text-xl sm:text-2xl font-bold text-[#171B19] [text-wrap:balance]">
+              <h1 className="text-xl sm:text-2xl font-bold text-[var(--theme-ink)] [text-wrap:balance]">
                 {t.spin.title}
               </h1>
-              <p className="text-sm text-[#555E59] leading-relaxed">{t.spin.subtitle}</p>
+              <p className="text-sm text-[var(--theme-ink-muted)] leading-relaxed">{t.spin.subtitle}</p>
             </div>
 
             <button
@@ -245,18 +259,18 @@ export function LuckySpinSection({ lang, theme, user, fund }: LuckySpinSectionPr
               onClick={() => setSoundEnabled((prev) => !prev)}
               aria-label={soundEnabled ? t.spin.soundOn : t.spin.soundOff}
               title={soundEnabled ? t.spin.soundOn : t.spin.soundOff}
-              className="shrink-0 min-w-[42px] min-h-[42px] rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-[#404844] hover:text-[#171B19] hover:bg-[var(--theme-surface-alt)] inline-flex items-center justify-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--theme-primary)]"
+              className="shrink-0 min-w-[42px] min-h-[42px] rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-[var(--theme-ink-secondary)] hover:text-[var(--theme-ink)] hover:bg-[var(--theme-surface-alt)] inline-flex items-center justify-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--theme-primary)]"
             >
               {soundEnabled ? (
                 <Volume2 className="w-4 h-4 text-[var(--theme-primary)]" aria-hidden="true" />
               ) : (
-                <VolumeX className="w-4 h-4 text-[#6B736E]" aria-hidden="true" />
+                <VolumeX className="w-4 h-4 text-[var(--theme-ink-subtle)]" aria-hidden="true" />
               )}
             </button>
           </div>
 
           {/* Fun-only notice */}
-          <div className="flex items-start gap-2.5 rounded-xl bg-[var(--theme-accent)]/10 border border-[var(--theme-accent)]/30 px-3.5 py-2.5 text-xs text-[var(--theme-accent-strong)] leading-relaxed">
+          <div className="flex items-start gap-2.5 rounded-xl bg-[var(--theme-accent)]/12 border border-[var(--theme-accent)]/30 px-3.5 py-2.5 text-xs text-[var(--theme-accent-strong)] leading-relaxed">
             <Info className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
             <span>{t.spin.funOnlyDisclaimer}</span>
           </div>
@@ -272,7 +286,7 @@ export function LuckySpinSection({ lang, theme, user, fund }: LuckySpinSectionPr
                 <path
                   d="M17 34L4.5 11.5C2.8 8.3 5.1 4 8.8 4H25.2C28.9 4 31.2 8.3 29.5 11.5L17 34Z"
                   fill={themeDef.primaryHex}
-                  stroke="#FFFFFF"
+                  stroke={themeDef.isDark ? themeDef.bgHex : '#FFFFFF'}
                   strokeWidth="2.5"
                 />
                 <circle cx="17" cy="12" r="3.5" fill={themeDef.accentHex} />
@@ -317,7 +331,7 @@ export function LuckySpinSection({ lang, theme, user, fund }: LuckySpinSectionPr
                     cy={CY}
                     r={194}
                     fill={themeDef.primaryHex}
-                    stroke="rgba(255,255,255,0.85)"
+                    stroke={themeDef.isDark ? 'rgba(241,245,249,0.35)' : 'rgba(255,255,255,0.85)'}
                     strokeWidth="2"
                   />
                   {rimDotAngles.map((deg) => {
@@ -328,7 +342,7 @@ export function LuckySpinSection({ lang, theme, user, fund }: LuckySpinSectionPr
                         cx={pos.x}
                         cy={pos.y}
                         r="3"
-                        fill="rgba(255, 255, 255, 0.82)"
+                        fill={themeDef.isDark ? themeDef.bgHex : 'rgba(255, 255, 255, 0.86)'}
                       />
                     );
                   })}
@@ -341,7 +355,7 @@ export function LuckySpinSection({ lang, theme, user, fund }: LuckySpinSectionPr
                         cy={CY}
                         r={WHEEL_RADIUS}
                         fill={sliceFills[0]}
-                        stroke="rgba(23, 27, 25, 0.14)"
+                        stroke={themeDef.borderStrongHex}
                         strokeWidth="1.5"
                       />
                       <g transform={`translate(${CX}, ${CY - 92})`}>
@@ -350,12 +364,13 @@ export function LuckySpinSection({ lang, theme, user, fund }: LuckySpinSectionPr
                           clipId="spin-avatar-clip-0"
                           primaryHex={themeDef.primaryHex}
                           accentHex={themeDef.accentHex}
+                          surfaceCardHex={themeDef.surfaceCardHex}
                         />
                         <text
                           x="0"
                           y="34"
                           textAnchor="middle"
-                          fill="#171B19"
+                          fill={themeDef.inkHex}
                           fontSize="15"
                           fontWeight="700"
                         >
@@ -384,7 +399,7 @@ export function LuckySpinSection({ lang, theme, user, fund }: LuckySpinSectionPr
                           <path
                             d={buildWedgePath(startDeg, endDeg, WHEEL_RADIUS)}
                             fill={fill}
-                            stroke="rgba(23, 27, 25, 0.12)"
+                            stroke={themeDef.isDark ? 'rgba(241, 245, 249, 0.14)' : 'rgba(15, 31, 26, 0.12)'}
                             strokeWidth="1.25"
                           />
 
@@ -395,6 +410,7 @@ export function LuckySpinSection({ lang, theme, user, fund }: LuckySpinSectionPr
                               clipId={`spin-avatar-clip-${idx}`}
                               primaryHex={themeDef.primaryHex}
                               accentHex={themeDef.accentHex}
+                              surfaceCardHex={themeDef.surfaceCardHex}
                               compact={participants.length >= 10}
                             />
                           </g>
@@ -403,7 +419,7 @@ export function LuckySpinSection({ lang, theme, user, fund }: LuckySpinSectionPr
                           <text
                             x={textPos.x}
                             y={textPos.y}
-                            fill="#171B19"
+                            fill={themeDef.inkHex}
                             fontSize={labelFontSize}
                             fontWeight="600"
                             textAnchor="middle"
@@ -422,7 +438,7 @@ export function LuckySpinSection({ lang, theme, user, fund }: LuckySpinSectionPr
                     cx={CX}
                     cy={CY}
                     r="34"
-                    fill="#FFFFFF"
+                    fill={themeDef.surfaceCardHex}
                     stroke={themeDef.primaryHex}
                     strokeWidth="4"
                   />
@@ -431,7 +447,7 @@ export function LuckySpinSection({ lang, theme, user, fund }: LuckySpinSectionPr
                     cy={CY}
                     r="16"
                     fill={themeDef.accentHex}
-                    opacity="0.18"
+                    opacity="0.22"
                   />
                   <circle cx={CX} cy={CY} r="7" fill={themeDef.primaryHex} />
                 </svg>
@@ -439,7 +455,7 @@ export function LuckySpinSection({ lang, theme, user, fund }: LuckySpinSectionPr
             </div>
 
             {participants.length === 1 && (
-              <p className="mt-3 text-xs text-[#555E59] text-center max-w-sm">
+              <p className="mt-3 text-xs text-[var(--theme-ink-muted)] text-center max-w-sm">
                 {t.spin.singleMemberHint}
               </p>
             )}
@@ -452,7 +468,7 @@ export function LuckySpinSection({ lang, theme, user, fund }: LuckySpinSectionPr
               data-testid="lucky-spin-trigger"
               disabled={!spinAvailable}
               onClick={handleSpin}
-              className="w-full sm:w-auto min-w-[240px] min-h-[48px] px-6 rounded-xl bg-[var(--theme-primary)] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 hover:bg-[var(--theme-primary-hover)] disabled:opacity-55 disabled:cursor-not-allowed transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--theme-primary)]"
+              className="w-full sm:w-auto min-w-[240px] min-h-[48px] px-6 rounded-xl bg-[var(--theme-primary)] text-[var(--theme-on-primary)] text-sm font-semibold inline-flex items-center justify-center gap-2 hover:bg-[var(--theme-primary-hover)] disabled:opacity-55 disabled:cursor-not-allowed transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--theme-primary)]"
             >
               <RotateCw
                 className={`w-4 h-4 shrink-0 ${isSpinning ? 'animate-spin' : ''}`}
@@ -478,7 +494,7 @@ export function LuckySpinSection({ lang, theme, user, fund }: LuckySpinSectionPr
             className="glass-panel rounded-2xl p-5 sm:p-6 space-y-4"
           >
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-[#171B19]">{t.spin.todayResultTitle}</h2>
+              <h2 className="text-base font-bold text-[var(--theme-ink)]">{t.spin.todayResultTitle}</h2>
               <CalendarCheck2 className="w-4 h-4 text-[var(--theme-primary)] shrink-0" aria-hidden="true" />
             </div>
 
@@ -487,11 +503,11 @@ export function LuckySpinSection({ lang, theme, user, fund }: LuckySpinSectionPr
                 <p className="text-sm font-semibold text-[var(--theme-primary)]">
                   {t.spin.spinningButton}
                 </p>
-                <p className="text-xs text-[#555E59]">{fund.name}</p>
+                <p className="text-xs text-[var(--theme-ink-muted)]">{fund.name}</p>
               </div>
             ) : visibleTodayResult ? (
               <div className="space-y-4">
-                <div className="flex items-center gap-3.5 p-4 rounded-xl bg-[var(--theme-primary)]/8 border border-[var(--theme-primary)]/25">
+                <div className="flex items-center gap-3.5 p-4 rounded-xl bg-[var(--theme-primary)]/10 border border-[var(--theme-primary)]/25">
                   <UserAvatar
                     name={visibleTodayResult.winnerName}
                     avatarUrl={visibleTodayResult.winnerAvatarUrl}
@@ -503,24 +519,24 @@ export function LuckySpinSection({ lang, theme, user, fund }: LuckySpinSectionPr
                     </p>
                     <p
                       data-testid="lucky-spin-today-winner"
-                      className="text-lg font-bold text-[#171B19] truncate"
+                      className="text-lg font-bold text-[var(--theme-ink)] truncate"
                     >
                       {visibleTodayResult.winnerName}
                     </p>
-                    <p className="text-xs text-[#555E59] tabular-nums">
+                    <p className="text-xs text-[var(--theme-ink-muted)] tabular-nums">
                       {visibleTodayResult.fundName} ·{' '}
                       {formatDisplayDateTime(visibleTodayResult.spunAt, lang)}
                     </p>
                   </div>
                 </div>
-                <p className="text-xs text-[#555E59] leading-relaxed">
+                <p className="text-xs text-[var(--theme-ink-muted)] leading-relaxed">
                   {t.spin.comeBackTomorrow}
                 </p>
               </div>
             ) : (
               <div className="rounded-xl glass-panel-soft p-4 space-y-1.5">
-                <p className="text-sm font-semibold text-[#171B19]">{t.spin.todayReadyTitle}</p>
-                <p className="text-xs text-[#555E59] leading-relaxed">{t.spin.todayReadyDesc}</p>
+                <p className="text-sm font-semibold text-[var(--theme-ink)]">{t.spin.todayReadyTitle}</p>
+                <p className="text-xs text-[var(--theme-ink-muted)] leading-relaxed">{t.spin.todayReadyDesc}</p>
               </div>
             )}
           </section>
@@ -531,12 +547,12 @@ export function LuckySpinSection({ lang, theme, user, fund }: LuckySpinSectionPr
             className="glass-panel rounded-2xl p-5 sm:p-6 space-y-4"
           >
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-[#171B19]">{t.spin.historyTitle}</h2>
+              <h2 className="text-base font-bold text-[var(--theme-ink)]">{t.spin.historyTitle}</h2>
               <History className="w-4 h-4 text-[var(--theme-accent)] shrink-0" aria-hidden="true" />
             </div>
 
             {history.length === 0 ? (
-              <p className="text-sm text-[#555E59] py-2 leading-relaxed">{t.spin.emptyHistory}</p>
+              <p className="text-sm text-[var(--theme-ink-muted)] py-2 leading-relaxed">{t.spin.emptyHistory}</p>
             ) : (
               <ul className="divide-y divide-[var(--theme-surface-muted)]">
                 {history.slice(0, 7).map((entry) => (
@@ -551,13 +567,13 @@ export function LuckySpinSection({ lang, theme, user, fund }: LuckySpinSectionPr
                         size="xs"
                       />
                       <div className="min-w-0">
-                        <p className="text-sm font-semibold text-[#171B19] truncate">
+                        <p className="text-sm font-semibold text-[var(--theme-ink)] truncate">
                           {entry.winnerName}
                         </p>
-                        <p className="text-xs text-[#555E59] truncate">{entry.fundName}</p>
+                        <p className="text-xs text-[var(--theme-ink-muted)] truncate">{entry.fundName}</p>
                       </div>
                     </div>
-                    <span className="text-xs text-[#6B736E] tabular-nums whitespace-nowrap shrink-0">
+                    <span className="text-xs text-[var(--theme-ink-subtle)] tabular-nums whitespace-nowrap shrink-0">
                       {formatDisplayDate(entry.spunAt, lang)}
                     </span>
                   </li>
@@ -576,6 +592,7 @@ interface WheelAvatarNodeProps {
   clipId: string;
   primaryHex: string;
   accentHex: string;
+  surfaceCardHex: string;
   compact?: boolean;
 }
 
@@ -584,6 +601,7 @@ function WheelAvatarNode({
   clipId,
   primaryHex,
   accentHex,
+  surfaceCardHex,
   compact = false,
 }: WheelAvatarNodeProps) {
   const radius = compact ? 11 : 13;
@@ -596,7 +614,7 @@ function WheelAvatarNode({
   if (isDataImage) {
     return (
       <g>
-        <circle cx="0" cy="0" r={radius + 1.5} fill="#FFFFFF" stroke={primaryHex} strokeWidth="1.5" />
+        <circle cx="0" cy="0" r={radius + 1.5} fill={surfaceCardHex} stroke={primaryHex} strokeWidth="1.5" />
         <image
           href={participant.avatarUrl}
           x={-radius}
@@ -610,7 +628,7 @@ function WheelAvatarNode({
     );
   }
 
-  const circleBg = preset ? preset.bgHex : '#FFFFFF';
+  const circleBg = preset ? preset.bgHex : surfaceCardHex;
   const circleStroke = preset ? preset.fgHex : accentHex;
   const textColor = preset ? preset.fgHex : primaryHex;
 

@@ -90,14 +90,14 @@ export function CreateFundModal({ lang, open, onClose, onCreate }: CreateFundMod
       <div className="w-full sm:max-w-lg glass-modal rounded-t-3xl sm:rounded-2xl p-6 space-y-5 max-h-[90vh] overflow-y-auto">
         <div className="sm:hidden w-10 h-1.5 bg-[var(--theme-border-strong)] rounded-full mx-auto -mt-2 mb-1" />
         <div className="flex items-center justify-between gap-4">
-          <h2 id="create-fund-title" className="text-lg font-bold text-[#171B19]">
+          <h2 id="create-fund-title" className="text-lg font-bold text-[var(--theme-ink)]">
             {t.modals.createTitle}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label={t.actions.close}
-            className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-[#555E59] hover:bg-[var(--theme-surface-alt)]"
+            className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-[var(--theme-ink-muted)] hover:bg-[var(--theme-surface-alt)]"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -105,7 +105,7 @@ export function CreateFundModal({ lang, open, onClose, onCreate }: CreateFundMod
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label htmlFor="fund-name" className="block text-xs font-medium text-[#404844] mb-1.5">
+            <label htmlFor="fund-name" className="block text-xs font-medium text-[var(--theme-ink-secondary)] mb-1.5">
               {t.modals.fundName}
             </label>
             <input
@@ -115,12 +115,12 @@ export function CreateFundModal({ lang, open, onClose, onCreate }: CreateFundMod
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={t.modals.fundNamePlaceholder}
-              className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm focus:outline-none focus:border-[var(--theme-primary)] focus:bg-white"
+              className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[var(--theme-ink)] focus:outline-none focus:border-[var(--theme-primary)] focus:bg-[var(--theme-surface-card)]"
             />
           </div>
 
           <div>
-            <label htmlFor="fund-desc" className="block text-xs font-medium text-[#404844] mb-1.5">
+            <label htmlFor="fund-desc" className="block text-xs font-medium text-[var(--theme-ink-secondary)] mb-1.5">
               {t.modals.fundDesc}
             </label>
             <input
@@ -129,13 +129,13 @@ export function CreateFundModal({ lang, open, onClose, onCreate }: CreateFundMod
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder={t.modals.fundDescPlaceholder}
-              className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm focus:outline-none focus:border-[var(--theme-primary)] focus:bg-white"
+              className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[var(--theme-ink)] focus:outline-none focus:border-[var(--theme-primary)] focus:bg-[var(--theme-surface-card)]"
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="fund-amount" className="block text-xs font-medium text-[#404844] mb-1.5">
+              <label htmlFor="fund-amount" className="block text-xs font-medium text-[var(--theme-ink-secondary)] mb-1.5">
                 {t.modals.amount}
               </label>
               <input
@@ -148,19 +148,19 @@ export function CreateFundModal({ lang, open, onClose, onCreate }: CreateFundMod
                 placeholder="3,000,000"
                 value={amount}
                 onChange={handleAmountChange}
-                className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm font-mono-tabular text-left focus:outline-none focus:border-[var(--theme-primary)] focus:bg-white"
+                className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[var(--theme-ink)] font-mono-tabular text-left focus:outline-none focus:border-[var(--theme-primary)] focus:bg-[var(--theme-surface-card)]"
               />
             </div>
 
             <div>
-              <label htmlFor="fund-period" className="block text-xs font-medium text-[#404844] mb-1.5">
+              <label htmlFor="fund-period" className="block text-xs font-medium text-[var(--theme-ink-secondary)] mb-1.5">
                 {t.modals.period}
               </label>
               <select
                 id="fund-period"
                 value={period}
                 onChange={(e) => setPeriod(e.target.value as FundPeriod)}
-                className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm focus:outline-none focus:border-[var(--theme-primary)] focus:bg-white"
+                className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[var(--theme-ink)] focus:outline-none focus:border-[var(--theme-primary)] focus:bg-[var(--theme-surface-card)]"
               >
                 <option value="monthly">{t.dashboard.monthly}</option>
                 <option value="weekly">{t.dashboard.weekly}</option>
@@ -170,7 +170,7 @@ export function CreateFundModal({ lang, open, onClose, onCreate }: CreateFundMod
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="fund-start" className="block text-xs font-medium text-[#404844] mb-1.5">
+              <label htmlFor="fund-start" className="block text-xs font-medium text-[var(--theme-ink-secondary)] mb-1.5">
                 {t.modals.startDate}
               </label>
               <input
@@ -180,12 +180,12 @@ export function CreateFundModal({ lang, open, onClose, onCreate }: CreateFundMod
                 dir="ltr"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm font-mono-tabular text-left focus:outline-none focus:border-[var(--theme-primary)] focus:bg-white"
+                className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[var(--theme-ink)] font-mono-tabular text-left focus:outline-none focus:border-[var(--theme-primary)] focus:bg-[var(--theme-surface-card)]"
               />
             </div>
 
             <div>
-              <label htmlFor="fund-max" className="block text-xs font-medium text-[#404844] mb-1.5">
+              <label htmlFor="fund-max" className="block text-xs font-medium text-[var(--theme-ink-secondary)] mb-1.5">
                 {t.modals.maxMembers}
               </label>
               <input
@@ -197,13 +197,13 @@ export function CreateFundModal({ lang, open, onClose, onCreate }: CreateFundMod
                 dir="ltr"
                 value={maxMembers}
                 onChange={(e) => setMaxMembers(e.target.value)}
-                className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm font-mono-tabular text-left focus:outline-none focus:border-[var(--theme-primary)] focus:bg-white"
+                className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[var(--theme-ink)] font-mono-tabular text-left focus:outline-none focus:border-[var(--theme-primary)] focus:bg-[var(--theme-surface-card)]"
               />
             </div>
           </div>
 
           {error && (
-            <div role="alert" className="rounded-xl bg-[#FEF2F2] border border-[#DC2626]/30 px-3.5 py-2.5 text-xs text-[#B91C1C]">
+            <div role="alert" className="rounded-xl bg-[var(--theme-danger-bg)] border border-[var(--theme-danger-border)] px-3.5 py-2.5 text-xs text-[var(--theme-danger-text)]">
               {error}
             </div>
           )}
@@ -212,14 +212,14 @@ export function CreateFundModal({ lang, open, onClose, onCreate }: CreateFundMod
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[44px] px-4 rounded-xl border border-[var(--theme-border-strong)] text-xs font-semibold text-[#171B19] hover:bg-[var(--theme-surface-alt)]"
+              className="min-h-[44px] px-4 rounded-xl border border-[var(--theme-border-strong)] text-xs font-semibold text-[var(--theme-ink)] hover:bg-[var(--theme-surface-alt)]"
             >
               {t.actions.cancel}
             </button>
             <button
               type="submit"
               disabled={busy}
-              className="min-h-[44px] px-5 rounded-xl bg-[var(--theme-primary)] text-white text-xs font-semibold hover:bg-[var(--theme-primary-hover)] disabled:opacity-60"
+              className="min-h-[44px] px-5 rounded-xl bg-[var(--theme-primary)] text-[var(--theme-on-primary)] text-xs font-semibold hover:bg-[var(--theme-primary-hover)] disabled:opacity-60"
             >
               {t.actions.createFund}
             </button>
@@ -285,14 +285,14 @@ export function JoinFundModal({
       <div className="w-full sm:max-w-md glass-modal rounded-t-3xl sm:rounded-2xl p-6 space-y-5">
         <div className="sm:hidden w-10 h-1.5 bg-[var(--theme-border-strong)] rounded-full mx-auto -mt-2 mb-1" />
         <div className="flex items-center justify-between gap-4">
-          <h2 id="join-fund-title" className="text-lg font-bold text-[#171B19]">
+          <h2 id="join-fund-title" className="text-lg font-bold text-[var(--theme-ink)]">
             {t.modals.joinTitle}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label={t.actions.close}
-            className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-[#555E59] hover:bg-[var(--theme-surface-alt)]"
+            className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-[var(--theme-ink-muted)] hover:bg-[var(--theme-surface-alt)]"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -300,7 +300,7 @@ export function JoinFundModal({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label htmlFor="invite-code" className="block text-xs font-medium text-[#404844] mb-1.5">
+            <label htmlFor="invite-code" className="block text-xs font-medium text-[var(--theme-ink-secondary)] mb-1.5">
               {t.modals.inviteCodeInput}
             </label>
             <input
@@ -311,12 +311,12 @@ export function JoinFundModal({
               value={code}
               onChange={(e) => setCode(e.target.value)}
               placeholder={t.modals.inviteCodePlaceholder}
-              className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm font-mono-tabular text-left focus:outline-none focus:border-[var(--theme-primary)] focus:bg-white"
+              className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[var(--theme-ink)] font-mono-tabular text-left focus:outline-none focus:border-[var(--theme-primary)] focus:bg-[var(--theme-surface-card)]"
             />
           </div>
 
           {error && (
-            <div role="alert" className="rounded-xl bg-[#FEF2F2] border border-[#DC2626]/30 px-3.5 py-2.5 text-xs text-[#B91C1C]">
+            <div role="alert" className="rounded-xl bg-[var(--theme-danger-bg)] border border-[var(--theme-danger-border)] px-3.5 py-2.5 text-xs text-[var(--theme-danger-text)]">
               {error}
             </div>
           )}
@@ -325,14 +325,14 @@ export function JoinFundModal({
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[44px] px-4 rounded-xl border border-[var(--theme-border-strong)] text-xs font-semibold text-[#171B19] hover:bg-[var(--theme-surface-alt)]"
+              className="min-h-[44px] px-4 rounded-xl border border-[var(--theme-border-strong)] text-xs font-semibold text-[var(--theme-ink)] hover:bg-[var(--theme-surface-alt)]"
             >
               {t.actions.cancel}
             </button>
             <button
               type="submit"
               disabled={busy}
-              className="min-h-[44px] px-5 rounded-xl bg-[var(--theme-primary)] text-white text-xs font-semibold hover:bg-[var(--theme-primary-hover)] disabled:opacity-60"
+              className="min-h-[44px] px-5 rounded-xl bg-[var(--theme-primary)] text-[var(--theme-on-primary)] text-xs font-semibold hover:bg-[var(--theme-primary-hover)] disabled:opacity-60"
             >
               {t.actions.joinFund}
             </button>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check } from 'lucide-react';
+import { Check, Moon } from 'lucide-react';
 import { getCopy } from '../shared/i18n';
 import { THEME_PRESETS, getThemeDefinition } from '../shared/themes';
 import type { Language, ThemePresetId } from '../shared/types';
@@ -24,14 +24,17 @@ export function ThemePalettePicker({
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2 text-xs">
-        <span className="font-medium text-[#555E59]">{t.themes.title}</span>
-        <span className="font-semibold text-[var(--theme-primary)]">{currentLabel}</span>
+        <span className="font-medium text-[var(--theme-ink-muted)]">{t.themes.title}</span>
+        <span className="font-semibold text-[var(--theme-primary)] inline-flex items-center gap-1">
+          {current.isDark && <Moon className="w-3 h-3" aria-hidden="true" />}
+          <span>{currentLabel}</span>
+        </span>
       </div>
 
       <div
         role="radiogroup"
         aria-label={t.themes.title}
-        className="grid grid-cols-5 gap-1.5"
+        className="grid grid-cols-6 gap-1.5"
       >
         {THEME_PRESETS.map((preset) => {
           const selected = preset.id === activeTheme;
@@ -46,7 +49,7 @@ export function ThemePalettePicker({
               title={label}
               onClick={() => onSelectTheme(preset.id)}
               className={`relative flex items-center justify-center rounded-xl border transition-all focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--theme-primary)] ${
-                compact ? 'min-h-[44px]' : 'min-h-[40px]'
+                compact ? 'min-h-[42px]' : 'min-h-[38px]'
               } ${
                 selected
                   ? 'border-[var(--theme-primary)] bg-[var(--theme-surface-alt)] ring-1 ring-[var(--theme-primary)]'
@@ -55,20 +58,31 @@ export function ThemePalettePicker({
             >
               <svg
                 viewBox="0 0 24 24"
-                className="w-6 h-6 shrink-0"
+                className="w-5 h-5 shrink-0"
                 aria-hidden="true"
               >
-                <circle cx="12" cy="12" r="10" fill={preset.primaryHex} />
+                <circle
+                  cx="12"
+                  cy="12"
+                  r="10"
+                  fill={preset.isDark ? preset.bgHex : preset.primaryHex}
+                />
                 <path
                   d="M 12 2 A 10 10 0 0 1 22 12 L 12 12 Z"
-                  fill={preset.accentHex}
+                  fill={preset.isDark ? preset.primaryHex : preset.accentHex}
                 />
+                {preset.isDark && (
+                  <path
+                    d="M 12 12 L 22 12 A 10 10 0 0 1 12 22 Z"
+                    fill={preset.accentHex}
+                  />
+                )}
                 <circle
                   cx="12"
                   cy="12"
                   r="10"
                   fill="none"
-                  stroke="rgba(23,27,25,0.12)"
+                  stroke={preset.isDark ? 'rgba(241,245,249,0.28)' : 'rgba(15,31,26,0.14)'}
                   strokeWidth="1"
                 />
               </svg>
