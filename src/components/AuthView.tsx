@@ -4,6 +4,7 @@ import { api } from '../lib/api';
 import { getCopy } from '../shared/i18n';
 import type { Language, UserProfile } from '../shared/types';
 import { BrandLogo } from './BrandLogo';
+import { HeroFunds3dSvg } from './HeroFunds3dSvg';
 
 interface AuthViewProps {
   lang: Language;
@@ -26,7 +27,6 @@ export function AuthView({
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [imgFailed, setImgFailed] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -51,7 +51,7 @@ export function AuthView({
     <div className="min-h-screen glass-app-bg text-[var(--theme-ink)] flex flex-col">
       <header className="w-full max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <BrandLogo lang={lang} />
+          <BrandLogo lang={lang} animated3d />
         </div>
         <button
           type="button"
@@ -92,19 +92,7 @@ export function AuthView({
             </div>
 
             <div className="relative h-56 sm:h-72 lg:h-80 w-full bg-[var(--theme-surface-muted)] border-t border-[var(--theme-border)]">
-              {!imgFailed ? (
-                <img
-                  src="/src/assets/images/hamafza_hero_editorial_1795698135366.jpg"
-                  alt={lang === 'fa' ? 'نماد شفافیت و همیاری صندوق هم‌افزا' : 'Ham Afza community savings balance scale'}
-                  referrerPolicy="no-referrer"
-                  onError={() => setImgFailed(true)}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <div className="w-full h-full bg-gradient-to-br from-[var(--theme-primary)]/15 via-[var(--theme-surface-muted)] to-[var(--theme-accent)]/15 flex items-center justify-center p-6">
-                  <BrandLogo lang={lang} />
-                </div>
-              )}
+              <HeroFunds3dSvg lang={lang} />
             </div>
           </section>
 

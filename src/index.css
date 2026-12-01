@@ -427,6 +427,120 @@ a:focus-visible .logo-3d-assembly {
   animation: logo3dShadowPulse 5.2s ease-in-out infinite;
 }
 
+@keyframes heroFundsFloat {
+  0%, 100% {
+    transform: translateY(0px) rotateX(6deg) rotateY(-4deg);
+  }
+  50% {
+    transform: translateY(-6px) rotateX(10deg) rotateY(5deg);
+  }
+}
+
+@keyframes heroFundsPotHover {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes heroFundsCrystalSpin {
+  0%, 100% {
+    transform: translateY(0px) scaleX(1);
+  }
+  50% {
+    transform: translateY(-5px) scaleX(0.88);
+  }
+}
+
+@keyframes heroFundsOrbitPulse {
+  0%, 100% {
+    transform: rotateX(10deg) rotateZ(-2deg) scale(1);
+  }
+  50% {
+    transform: rotateX(16deg) rotateZ(2deg) scale(1.02);
+  }
+}
+
+@keyframes heroFundsTokenBob {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes heroFundsSparkDrift {
+  0%, 100% {
+    transform: translateY(0px);
+    opacity: 0.3;
+  }
+  50% {
+    transform: translateY(-10px);
+    opacity: 0.95;
+  }
+}
+
+.hero-funds-3d-stage {
+  perspective: 780px;
+  transform-style: preserve-3d;
+}
+
+.hero-funds-3d-assembly {
+  transform-style: preserve-3d;
+  animation: heroFundsFloat 6.8s ease-in-out infinite;
+}
+
+.hero-funds-3d-orbit-ring {
+  transform-style: preserve-3d;
+  animation: heroFundsOrbitPulse 7.5s ease-in-out infinite;
+}
+
+.hero-funds-3d-pot {
+  transform-origin: 200px 112px;
+  animation: heroFundsPotHover 4.8s ease-in-out infinite;
+}
+
+.hero-funds-3d-crystal {
+  transform-origin: 200px 60px;
+  animation: heroFundsCrystalSpin 3.8s ease-in-out infinite;
+}
+
+.hero-funds-3d-shadow {
+  transform-origin: 200px 218px;
+  animation: logo3dShadowPulse 4.8s ease-in-out infinite;
+}
+
+.hero-funds-3d-token-a {
+  animation: heroFundsTokenBob 4.2s ease-in-out infinite;
+}
+
+.hero-funds-3d-token-b {
+  animation: heroFundsTokenBob 4.2s ease-in-out -1.4s infinite;
+}
+
+.hero-funds-3d-token-c {
+  animation: heroFundsTokenBob 4.2s ease-in-out -2.6s infinite;
+}
+
+.hero-funds-3d-token-d {
+  animation: heroFundsTokenBob 4.2s ease-in-out -0.7s infinite;
+}
+
+.hero-funds-3d-spark-1 {
+  animation: heroFundsSparkDrift 3.6s ease-in-out infinite;
+}
+
+.hero-funds-3d-spark-2 {
+  animation: heroFundsSparkDrift 4.1s ease-in-out -1.2s infinite;
+}
+
+.hero-funds-3d-spark-3 {
+  animation: heroFundsSparkDrift 3.2s ease-in-out -2.1s infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .glass-app-bg::after {
     animation: none !important;
@@ -448,6 +562,10 @@ a:focus-visible .logo-3d-assembly {
 
   .logo-3d-core {
     transform: translateZ(4px) rotateY(-14deg) rotateX(6deg);
+  }
+
+  .hero-funds-3d-assembly {
+    transform: rotateX(8deg) rotateY(-4deg);
   }
 
   *, *::before, *::after {
