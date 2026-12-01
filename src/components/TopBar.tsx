@@ -4,7 +4,8 @@ import { getCopy } from '../shared/i18n';
 import type { AppRole, Language } from '../shared/types';
 import { BrandLogo } from './BrandLogo';
 
-export type ActiveTab = 'overview' | 'payments' | 'lottery' | 'spin' | 'assistant';
+// Note: 'assistant' tab is temporarily removed from ActiveTab; re-add '| "assistant"' when restoring AiAssistantSection.
+export type ActiveTab = 'overview' | 'payments' | 'lottery' | 'spin';
 
 interface TopBarProps {
   lang: Language;
@@ -30,7 +31,8 @@ export function TopBar({
     { id: 'payments', label: t.nav.payments },
     { id: 'lottery', label: t.nav.lottery },
     { id: 'spin', label: t.nav.spin },
-    { id: 'assistant', label: t.nav.assistant },
+    // Temporarily removed Assistant section from primary navigation (keep AiAssistantSection & /api/ai/chat intact for future re-enable).
+    // { id: 'assistant', label: t.nav.assistant },
   ];
 
   return (

@@ -14,19 +14,36 @@ import type {
 } from '../shared/types';
 
 async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
-  const res = await fetch(url, {
-    credentials: 'same-origin',
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Requested-With': 'XMLHttpRequest',
-      ...(options.headers || {}),
-    },
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      credentials: 'same-origin',
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+        ...(options.headers || {}),
+      },
+    });
+  } catch {
+    throw new Error('Network connection error. Unable to reach the server.');
+  }
 
-  const data = await res.json().catch(() => ({}));
+  const rawText = await res.text().catch(() => '');
+  let data: { error?: unknown } = {};
+  if (rawText) {
+    try {
+      data = JSON.parse(rawText) as { error?: unknown };
+    } catch {
+      data = {};
+    }
+  }
+
   if (!res.ok) {
-    throw new Error(typeof data.error === 'string' ? data.error : 'Request failed');
+    if (typeof data.error === 'string' && data.error.trim()) {
+      throw new Error(data.error);
+    }
+    throw new Error(`Request failed (HTTP ${res.status})`);
   }
   return data as T;
 }

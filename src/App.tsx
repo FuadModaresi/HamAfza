@@ -33,7 +33,8 @@ import { OverviewSection } from './components/OverviewSection';
 import { MembersPaymentsSection } from './components/MembersPaymentsSection';
 import { LotterySection } from './components/LotterySection';
 import { LuckySpinSection } from './components/LuckySpinSection';
-import { AiAssistantSection } from './components/AiAssistantSection';
+// Assistant section is temporarily hidden from the UI (component and backend /api/ai/chat remain preserved for future re-enable).
+// import { AiAssistantSection } from './components/AiAssistantSection';
 import { CreateFundModal, JoinFundModal } from './components/FundModals';
 import { ProfileModal } from './components/ProfileModal';
 import { SuperAdminConsole } from './components/SuperAdminConsole';
@@ -752,9 +753,12 @@ export default function App() {
               </div>
             )}
 
+            {/* Temporarily disabled Assistant view; restore `activeTab === 'assistant'` branch to re-enable AiAssistantSection.
             {activeTab === 'assistant' ? (
               <AiAssistantSection lang={lang} fund={selectedFund} />
             ) : loadingFund ? (
+            */}
+            {loadingFund ? (
               <div className="glass-panel rounded-2xl p-8 text-center text-sm text-[#555E59]">
                 {t.auth.loading}
               </div>

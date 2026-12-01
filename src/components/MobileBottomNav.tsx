@@ -1,5 +1,7 @@
 import React from 'react';
-import { Award, Disc3, LayoutDashboard, MessageSquare, Users } from 'lucide-react';
+import { Award, Disc3, LayoutDashboard, Users } from 'lucide-react';
+// MessageSquare icon temporarily unused while the Assistant section is disabled.
+// import { MessageSquare } from 'lucide-react';
 import { getCopy } from '../shared/i18n';
 import type { Language } from '../shared/types';
 import type { ActiveTab } from './TopBar';
@@ -18,13 +20,14 @@ export function MobileBottomNav({ lang, activeTab, onSelectTab }: MobileBottomNa
     { id: 'payments', label: t.nav.payments, icon: Users },
     { id: 'lottery', label: t.nav.lottery, icon: Award },
     { id: 'spin', label: t.nav.spin, icon: Disc3 },
-    { id: 'assistant', label: t.nav.assistant, icon: MessageSquare },
+    // Temporarily removed Assistant tab from mobile navigation; restore alongside TopBar & App.tsx when re-enabling.
+    // { id: 'assistant', label: t.nav.assistant, icon: MessageSquare },
   ];
 
   return (
     <nav
       aria-label={lang === 'fa' ? 'ناوبری موبایل' : 'Mobile navigation'}
-      className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 glass-header border-t grid grid-cols-5 items-center px-1"
+      className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 glass-header border-t grid grid-cols-4 items-center px-1"
     >
       {items.map((item) => {
         const Icon = item.icon;

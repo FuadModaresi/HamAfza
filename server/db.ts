@@ -1,14 +1,19 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import crypto from 'node:crypto';
-import { DatabaseSync } from 'node:sqlite';
+import {
+  dbAll,
+  dbGet,
+  dbRun,
+  ensureDbReady,
+  withTransaction,
+  type DbExecutor,
+} from './dbClient.ts';
 import {
   canViewFundInRole,
   deriveMemberDisplayStatus,
   isValidAppRole,
   normalizeInviteCode,
 } from '../src/shared/roscaRules.ts';
-import { resolveThemePreset } from '../src/shared/themes.ts';
+import { DEFAULT_THEME_ID, resolveThemePreset } from '../src/shared/themes.ts';
 import type {
   AdminAuditLog,
   AdminFundOverview,
@@ -24,220 +29,45 @@ import type {
   UserProfile,
 } from '../src/shared/types.ts';
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
-fs.mkdirSync(DATA_DIR, { recursive: true });
+export { ensureDbReady };
 
-const DB_PATH = path.join(DATA_DIR, 'hamafza.db');
-export const db = new DatabaseSync(DB_PATH);
+const SETTING_SESSION_HMAC_SECRET = 'session_hmac_secret';
+const SETTING_PASSCODE_HASH = 'super_admin_passcode_hash';
+const SETTING_PASSCODE_SALT = 'super_admin_passcode_salt';
 
-db.exec('PRAGMA journal_mode = WAL;');
-db.exec('PRAGMA foreign_keys = ON;');
+let cachedSessionSecret: string | null = process.env.SESSION_SECRET?.trim() || null;
 
-db.exec(`
-  CREATE TABLE IF NOT EXISTS users (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    email TEXT NOT NULL UNIQUE,
-    phone TEXT NOT NULL DEFAULT '',
-    bio TEXT NOT NULL DEFAULT '',
-    avatar_url TEXT NOT NULL DEFAULT '',
-    password_hash TEXT NOT NULL,
-    salt TEXT NOT NULL,
-    is_demo INTEGER NOT NULL DEFAULT 0,
-    theme TEXT NOT NULL DEFAULT 'forest',
-    created_at TEXT NOT NULL
+async function resolveSessionSecret(): Promise<string> {
+  if (cachedSessionSecret) return cachedSessionSecret;
+
+  await ensureDbReady();
+  const existing = await dbGet<{ value: string }>(
+    'SELECT value FROM system_settings WHERE key = ?',
+    SETTING_SESSION_HMAC_SECRET
   );
-
-  CREATE TABLE IF NOT EXISTS sessions (
-    token_hash TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL,
-    active_role TEXT DEFAULT NULL CHECK (active_role IN ('admin', 'member')),
-    expires_at TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-  );
-
-  CREATE TABLE IF NOT EXISTS funds (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    description TEXT NOT NULL DEFAULT '',
-    contribution_amount INTEGER NOT NULL,
-    period TEXT NOT NULL CHECK (period IN ('monthly', 'weekly')),
-    start_date TEXT NOT NULL,
-    max_members INTEGER NOT NULL,
-    invite_code TEXT NOT NULL UNIQUE,
-    admin_id TEXT NOT NULL,
-    current_cycle INTEGER NOT NULL DEFAULT 1,
-    current_period INTEGER NOT NULL DEFAULT 1,
-    status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'completed')),
-    created_at TEXT NOT NULL,
-    FOREIGN KEY (admin_id) REFERENCES users(id)
-  );
-
-  CREATE TABLE IF NOT EXISTS memberships (
-    id TEXT PRIMARY KEY,
-    fund_id TEXT NOT NULL,
-    user_id TEXT NOT NULL,
-    role TEXT NOT NULL CHECK (role IN ('admin', 'member')),
-    invite_code TEXT NOT NULL DEFAULT '',
-    joined_at TEXT NOT NULL,
-    UNIQUE(fund_id, user_id),
-    FOREIGN KEY (fund_id) REFERENCES funds(id) ON DELETE CASCADE,
-    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-  );
-
-  CREATE TABLE IF NOT EXISTS member_invites (
-    id TEXT PRIMARY KEY,
-    fund_id TEXT NOT NULL,
-    invite_code TEXT NOT NULL UNIQUE,
-    target_name TEXT NOT NULL DEFAULT '',
-    target_email TEXT NOT NULL DEFAULT '',
-    target_phone TEXT NOT NULL DEFAULT '',
-    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'revoked')),
-    created_by_user_id TEXT NOT NULL,
-    accepted_by_user_id TEXT DEFAULT NULL,
-    created_at TEXT NOT NULL,
-    accepted_at TEXT DEFAULT NULL,
-    FOREIGN KEY (fund_id) REFERENCES funds(id) ON DELETE CASCADE,
-    FOREIGN KEY (created_by_user_id) REFERENCES users(id),
-    FOREIGN KEY (accepted_by_user_id) REFERENCES users(id) ON DELETE SET NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS contributions (
-    id TEXT PRIMARY KEY,
-    fund_id TEXT NOT NULL,
-    user_id TEXT NOT NULL,
-    cycle_number INTEGER NOT NULL,
-    period_number INTEGER NOT NULL,
-    amount INTEGER NOT NULL,
-    status TEXT NOT NULL CHECK (status IN ('pending', 'member_confirmed', 'admin_verified')),
-    member_confirmed_at TEXT,
-    admin_verified_at TEXT,
-    UNIQUE(fund_id, user_id, cycle_number, period_number),
-    FOREIGN KEY (fund_id) REFERENCES funds(id) ON DELETE CASCADE,
-    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-  );
-
-  CREATE TABLE IF NOT EXISTS draws (
-    id TEXT PRIMARY KEY,
-    fund_id TEXT NOT NULL,
-    cycle_number INTEGER NOT NULL,
-    period_number INTEGER NOT NULL,
-    winner_user_id TEXT NOT NULL,
-    pot_amount INTEGER NOT NULL,
-    eligible_user_ids_json TEXT NOT NULL,
-    nonce_hex TEXT NOT NULL,
-    proof_hash TEXT NOT NULL,
-    drawn_by_user_id TEXT NOT NULL,
-    drawn_at TEXT NOT NULL,
-    FOREIGN KEY (fund_id) REFERENCES funds(id) ON DELETE CASCADE,
-    FOREIGN KEY (winner_user_id) REFERENCES users(id),
-    FOREIGN KEY (drawn_by_user_id) REFERENCES users(id)
-  );
-
-  CREATE TABLE IF NOT EXISTS system_settings (
-    key TEXT PRIMARY KEY,
-    value TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS super_admin_sessions (
-    token_hash TEXT PRIMARY KEY,
-    actor_label TEXT NOT NULL,
-    expires_at TEXT NOT NULL,
-    created_at TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS admin_audit_logs (
-    id TEXT PRIMARY KEY,
-    action TEXT NOT NULL,
-    target_fund_id TEXT NOT NULL,
-    target_fund_name TEXT NOT NULL,
-    actor_label TEXT NOT NULL,
-    reason TEXT NOT NULL DEFAULT '',
-    created_at TEXT NOT NULL
-  );
-`);
-
-// Schema migrations for existing SQLite databases
-const fundColumns = db.prepare('PRAGMA table_info(funds)').all() as Array<{ name: string }>;
-if (!fundColumns.some((c) => c.name === 'deleted_at')) {
-  db.exec('ALTER TABLE funds ADD COLUMN deleted_at TEXT DEFAULT NULL');
-}
-
-const userColumns = db.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>;
-if (!userColumns.some((c) => c.name === 'theme')) {
-  db.exec("ALTER TABLE users ADD COLUMN theme TEXT NOT NULL DEFAULT 'forest'");
-}
-if (!userColumns.some((c) => c.name === 'bio')) {
-  db.exec("ALTER TABLE users ADD COLUMN bio TEXT NOT NULL DEFAULT ''");
-}
-if (!userColumns.some((c) => c.name === 'avatar_url')) {
-  db.exec("ALTER TABLE users ADD COLUMN avatar_url TEXT NOT NULL DEFAULT ''");
-}
-
-const sessionColumns = db.prepare('PRAGMA table_info(sessions)').all() as Array<{ name: string }>;
-if (!sessionColumns.some((c) => c.name === 'active_role')) {
-  db.exec(
-    "ALTER TABLE sessions ADD COLUMN active_role TEXT DEFAULT NULL CHECK (active_role IN ('admin', 'member'))"
-  );
-}
-
-const membershipColumns = db
-  .prepare('PRAGMA table_info(memberships)')
-  .all() as Array<{ name: string }>;
-if (!membershipColumns.some((c) => c.name === 'invite_code')) {
-  db.exec("ALTER TABLE memberships ADD COLUMN invite_code TEXT NOT NULL DEFAULT ''");
-}
-
-// Purge any legacy seeded sample records so no sample data remains in the app
-function purgeLegacySampleData(): void {
-  const sampleFundIds = ['fund-bahar', 'fund-tech'];
-  const sampleUserIds = [
-    'user-sara',
-    'user-reza',
-    'user-maryam',
-    'user-amir',
-    'user-niloofar',
-    'user-ali',
-  ];
-
-  const hasLegacySample = db
-    .prepare(
-      `SELECT 1 FROM users WHERE is_demo = 1 OR id IN (${sampleUserIds.map(() => '?').join(',')}) LIMIT 1`
-    )
-    .get(...sampleUserIds);
-  const hasLegacyFund = db
-    .prepare(`SELECT 1 FROM funds WHERE id IN (${sampleFundIds.map(() => '?').join(',')}) LIMIT 1`)
-    .get(...sampleFundIds);
-
-  if (!hasLegacySample && !hasLegacyFund) return;
-
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    db.prepare(`DELETE FROM funds WHERE id IN (${sampleFundIds.map(() => '?').join(',')})`).run(
-      ...sampleFundIds
-    );
-    db.prepare(
-      `DELETE FROM draws WHERE winner_user_id IN (${sampleUserIds.map(() => '?').join(',')}) OR drawn_by_user_id IN (${sampleUserIds.map(() => '?').join(',')})`
-    ).run(...sampleUserIds, ...sampleUserIds);
-    db.prepare(
-      `DELETE FROM funds WHERE admin_id IN (${sampleUserIds.map(() => '?').join(',')})`
-    ).run(...sampleUserIds);
-    db.prepare(
-      `DELETE FROM users WHERE is_demo = 1 OR id IN (${sampleUserIds.map(() => '?').join(',')})`
-    ).run(...sampleUserIds);
-    db.exec('COMMIT');
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
+  if (existing?.value) {
+    cachedSessionSecret = existing.value;
+    return existing.value;
   }
+
+  const generated = crypto.randomBytes(32).toString('hex');
+  const now = new Date().toISOString();
+  await dbRun(
+    `INSERT INTO system_settings (key, value, updated_at)
+     VALUES (?, ?, ?)
+     ON CONFLICT (key) DO NOTHING`,
+    SETTING_SESSION_HMAC_SECRET,
+    generated,
+    now
+  );
+
+  const stored = await dbGet<{ value: string }>(
+    'SELECT value FROM system_settings WHERE key = ?',
+    SETTING_SESSION_HMAC_SECRET
+  );
+  cachedSessionSecret = stored?.value || generated;
+  return cachedSessionSecret;
 }
-
-purgeLegacySampleData();
-
-const SESSION_SECRET =
-  process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 
 export function hashPassword(password: string, salt?: string): { hash: string; salt: string } {
   const actualSalt = salt || crypto.randomBytes(16).toString('hex');
@@ -252,50 +82,113 @@ export function verifyPassword(password: string, expectedHash: string, salt: str
   return crypto.timingSafeEqual(derived, expectedBuf);
 }
 
-export function hashSessionToken(rawToken: string): string {
-  return crypto.createHmac('sha256', SESSION_SECRET).update(rawToken).digest('hex');
+export async function hashSessionToken(rawToken: string): Promise<string> {
+  const secret = await resolveSessionSecret();
+  return crypto.createHmac('sha256', secret).update(rawToken).digest('hex');
 }
 
-export function createUserSession(userId: string): { rawToken: string; expiresAt: string } {
+export async function findUserIdByEmail(email: string): Promise<string | null> {
+  const row = await dbGet<{ id: string }>(
+    'SELECT id FROM users WHERE LOWER(email) = ?',
+    email.trim().toLowerCase()
+  );
+  return row?.id ?? null;
+}
+
+export async function createUserRecord(params: {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  passwordHash: string;
+  salt: string;
+  createdAt: string;
+}): Promise<void> {
+  await dbRun(
+    `INSERT INTO users (id, name, email, phone, bio, avatar_url, password_hash, salt, is_demo, theme, created_at)
+     VALUES (?, ?, ?, ?, '', '', ?, ?, 0, ?, ?)`,
+    params.id,
+    params.name,
+    params.email,
+    params.phone,
+    params.passwordHash,
+    params.salt,
+    DEFAULT_THEME_ID,
+    params.createdAt
+  );
+}
+
+export async function findUserForLogin(email: string): Promise<{
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  bio: string;
+  avatar_url: string;
+  password_hash: string;
+  salt: string;
+  theme: string;
+} | null> {
+  const row = await dbGet<{
+    id: string;
+    name: string;
+    email: string;
+    phone: string;
+    bio: string;
+    avatar_url: string;
+    password_hash: string;
+    salt: string;
+    theme: string;
+  }>(
+    'SELECT id, name, email, phone, bio, avatar_url, password_hash, salt, theme FROM users WHERE LOWER(email) = ?',
+    email.trim().toLowerCase()
+  );
+  return row ?? null;
+}
+
+export async function createUserSession(
+  userId: string
+): Promise<{ rawToken: string; expiresAt: string }> {
   const rawToken = crypto.randomBytes(32).toString('base64url');
-  const tokenHash = hashSessionToken(rawToken);
+  const tokenHash = await hashSessionToken(rawToken);
   const now = new Date();
   const expiresAt = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString();
 
-  db.prepare(
-    'INSERT INTO sessions (token_hash, user_id, active_role, expires_at, created_at) VALUES (?, ?, NULL, ?, ?)'
-  ).run(tokenHash, userId, expiresAt, now.toISOString());
+  await dbRun(
+    'INSERT INTO sessions (token_hash, user_id, active_role, expires_at, created_at) VALUES (?, ?, NULL, ?, ?)',
+    tokenHash,
+    userId,
+    expiresAt,
+    now.toISOString()
+  );
 
   return { rawToken, expiresAt };
 }
 
-export function getUserBySessionToken(rawToken: string): UserProfile | null {
+export async function getUserBySessionToken(rawToken: string): Promise<UserProfile | null> {
   if (!rawToken) return null;
-  const tokenHash = hashSessionToken(rawToken);
-  const row = db
-    .prepare(
-      `SELECT u.id, u.name, u.email, u.phone, u.bio, u.avatar_url, u.theme, s.active_role, s.expires_at
-       FROM sessions s
-       JOIN users u ON u.id = s.user_id
-       WHERE s.token_hash = ?`
-    )
-    .get(tokenHash) as
-    | {
-        id: string;
-        name: string;
-        email: string;
-        phone: string;
-        bio: string;
-        avatar_url: string;
-        theme: string;
-        active_role: string | null;
-        expires_at: string;
-      }
-    | undefined;
+  const tokenHash = await hashSessionToken(rawToken);
+  const row = await dbGet<{
+    id: string;
+    name: string;
+    email: string;
+    phone: string;
+    bio: string;
+    avatar_url: string;
+    theme: string;
+    active_role: string | null;
+    expires_at: string;
+  }>(
+    `SELECT u.id, u.name, u.email, u.phone, u.bio, u.avatar_url, u.theme, s.active_role, s.expires_at
+     FROM sessions s
+     JOIN users u ON u.id = s.user_id
+     WHERE s.token_hash = ?`,
+    tokenHash
+  );
 
   if (!row) return null;
   if (new Date(row.expires_at).getTime() <= Date.now()) {
-    db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash);
+    await dbRun('DELETE FROM sessions WHERE token_hash = ?', tokenHash);
     return null;
   }
 
@@ -311,30 +204,29 @@ export function getUserBySessionToken(rawToken: string): UserProfile | null {
   };
 }
 
-export function setSessionActiveRole(rawToken: string, role: AppRole): UserProfile | null {
+export async function setSessionActiveRole(
+  rawToken: string,
+  role: AppRole
+): Promise<UserProfile | null> {
   if (!rawToken || !isValidAppRole(role)) return null;
-  const tokenHash = hashSessionToken(rawToken);
-  db.prepare('UPDATE sessions SET active_role = ? WHERE token_hash = ?').run(role, tokenHash);
+  const tokenHash = await hashSessionToken(rawToken);
+  await dbRun('UPDATE sessions SET active_role = ? WHERE token_hash = ?', role, tokenHash);
   return getUserBySessionToken(rawToken);
 }
 
-function getUserProfileById(
+async function getUserProfileById(
   userId: string,
   activeRole: AppRole | null = null
-): UserProfile | null {
-  const row = db
-    .prepare('SELECT id, name, email, phone, bio, avatar_url, theme FROM users WHERE id = ?')
-    .get(userId) as
-    | {
-        id: string;
-        name: string;
-        email: string;
-        phone: string;
-        bio: string;
-        avatar_url: string;
-        theme: string;
-      }
-    | undefined;
+): Promise<UserProfile | null> {
+  const row = await dbGet<{
+    id: string;
+    name: string;
+    email: string;
+    phone: string;
+    bio: string;
+    avatar_url: string;
+    theme: string;
+  }>('SELECT id, name, email, phone, bio, avatar_url, theme FROM users WHERE id = ?', userId);
   if (!row) return null;
   return {
     id: row.id,
@@ -348,22 +240,23 @@ function getUserProfileById(
   };
 }
 
-export function updateUserTheme(
+export async function updateUserTheme(
   userId: string,
   theme: ThemePresetId,
   activeRole: AppRole | null
-): UserProfile | null {
+): Promise<UserProfile | null> {
   const safeTheme = resolveThemePreset(theme);
-  db.prepare('UPDATE users SET theme = ? WHERE id = ?').run(safeTheme, userId);
+  await dbRun('UPDATE users SET theme = ? WHERE id = ?', safeTheme, userId);
   return getUserProfileById(userId, activeRole);
 }
 
-export function updateUserProfile(
+export async function updateUserProfile(
   userId: string,
   payload: { name: string; phone: string; bio: string; avatarUrl: string },
   activeRole: AppRole | null
-): UserProfile | null {
-  db.prepare('UPDATE users SET name = ?, phone = ?, bio = ?, avatar_url = ? WHERE id = ?').run(
+): Promise<UserProfile | null> {
+  await dbRun(
+    'UPDATE users SET name = ?, phone = ?, bio = ?, avatar_url = ? WHERE id = ?',
     payload.name,
     payload.phone,
     payload.bio,
@@ -373,26 +266,37 @@ export function updateUserProfile(
   return getUserProfileById(userId, activeRole);
 }
 
-export function deleteSession(rawToken: string): void {
+export async function deleteSession(rawToken: string): Promise<void> {
   if (!rawToken) return;
-  const tokenHash = hashSessionToken(rawToken);
-  db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash);
+  const tokenHash = await hashSessionToken(rawToken);
+  await dbRun('DELETE FROM sessions WHERE token_hash = ?', tokenHash);
 }
 
-export function generateUniqueInviteCode(prefix = 'HAF'): string {
+export async function generateUniqueInviteCode(
+  prefix = 'HAF',
+  tx?: DbExecutor
+): Promise<string> {
+  const queryGet = tx
+    ? <T>(sql: string, ...params: unknown[]) => tx.get<T>(sql, ...params)
+    : <T>(sql: string, ...params: unknown[]) => dbGet<T>(sql, ...params);
+
   for (let i = 0; i < 20; i += 1) {
     const randomPart = crypto.randomBytes(4).toString('hex').toUpperCase();
     const candidate = `${prefix}-${randomPart}`;
-    const inInvites = db
-      .prepare('SELECT 1 FROM member_invites WHERE invite_code = ?')
-      .get(candidate);
-    const inFunds = db.prepare('SELECT 1 FROM funds WHERE invite_code = ?').get(candidate);
+    const inInvites = await queryGet(
+      'SELECT 1 FROM member_invites WHERE invite_code = ?',
+      candidate
+    );
+    const inFunds = await queryGet('SELECT 1 FROM funds WHERE invite_code = ?', candidate);
     if (!inInvites && !inFunds) return candidate;
   }
   return `${prefix}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
 }
 
-export function listUserFunds(userId: string, activeRole: AppRole | null): FundSummary[] {
+export async function listUserFunds(
+  userId: string,
+  activeRole: AppRole | null
+): Promise<FundSummary[]> {
   if (!activeRole) return [];
 
   const query =
@@ -423,83 +327,135 @@ export function listUserFunds(userId: string, activeRole: AppRole | null): FundS
            AND f.deleted_at IS NULL
          ORDER BY f.created_at DESC`;
 
-  const rows = (
-    activeRole === 'admin' ? db.prepare(query).all(userId, userId) : db.prepare(query).all(userId)
-  ) as Array<{
+  type FundSummaryRow = {
     id: string;
     name: string;
     description: string;
-    contribution_amount: number;
+    contribution_amount: number | string;
     period: FundPeriod;
     start_date: string;
-    max_members: number;
+    max_members: number | string;
     admin_id: string;
     admin_name: string;
-    current_cycle: number;
-    current_period: number;
+    current_cycle: number | string;
+    current_period: number | string;
     status: 'active' | 'completed';
     created_at: string;
     my_role: 'admin' | 'member';
-    member_count: number;
-  }>;
+    member_count: number | string;
+  };
+
+  const rows =
+    activeRole === 'admin'
+      ? await dbAll<FundSummaryRow>(query, userId, userId)
+      : await dbAll<FundSummaryRow>(query, userId);
 
   return rows.map((r) => ({
     id: r.id,
     name: r.name,
     description: r.description,
-    contributionAmount: r.contribution_amount,
+    contributionAmount: Number(r.contribution_amount),
     period: r.period,
     startDate: r.start_date,
-    maxMembers: r.max_members,
+    maxMembers: Number(r.max_members),
     adminId: r.admin_id,
     adminName: r.admin_name,
-    currentCycle: r.current_cycle,
-    currentPeriod: r.current_period,
+    currentCycle: Number(r.current_cycle),
+    currentPeriod: Number(r.current_period),
     status: r.status,
     createdAt: r.created_at,
     myRole: r.my_role,
-    memberCount: r.member_count,
+    memberCount: Number(r.member_count),
   }));
 }
 
-export function getFundDetailForUser(
+export async function createFundWithAdmin(params: {
+  fundId: string;
+  name: string;
+  description: string;
+  contributionAmount: number;
+  period: FundPeriod;
+  startDate: string;
+  maxMembers: number;
+  adminUserId: string;
+  createdAt: string;
+}): Promise<FundDetail | null> {
+  await withTransaction(async (tx) => {
+    const internalFundCode = await generateUniqueInviteCode('FND', tx);
+    await tx.run(
+      `INSERT INTO funds (id, name, description, contribution_amount, period, start_date, max_members, invite_code, admin_id, current_cycle, current_period, status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 'active', ?)`,
+      params.fundId,
+      params.name,
+      params.description,
+      params.contributionAmount,
+      params.period,
+      params.startDate,
+      params.maxMembers,
+      internalFundCode,
+      params.adminUserId,
+      params.createdAt
+    );
+
+    await tx.run(
+      'INSERT INTO memberships (id, fund_id, user_id, role, invite_code, joined_at) VALUES (?, ?, ?, ?, ?, ?)',
+      `mem-${crypto.randomUUID()}`,
+      params.fundId,
+      params.adminUserId,
+      'admin',
+      '',
+      params.createdAt
+    );
+
+    await tx.run(
+      `INSERT INTO contributions (id, fund_id, user_id, cycle_number, period_number, amount, status)
+       VALUES (?, ?, ?, 1, 1, ?, 'pending')`,
+      `c-${crypto.randomUUID()}`,
+      params.fundId,
+      params.adminUserId,
+      params.contributionAmount
+    );
+  });
+
+  return getFundDetailForUser(params.fundId, params.adminUserId, 'admin');
+}
+
+export async function getFundDetailForUser(
   fundId: string,
   userId: string,
   activeRole: AppRole | null
-): FundDetail | null {
+): Promise<FundDetail | null> {
   if (!activeRole) return null;
 
-  const summary = db
-    .prepare(
-      `SELECT f.id, f.name, f.description, f.contribution_amount, f.period, f.start_date,
-              f.max_members, f.admin_id, admin_u.name as admin_name,
-              f.current_cycle, f.current_period, f.status, f.created_at,
-              my_m.role as my_role,
-              (SELECT COUNT(*) FROM memberships mc WHERE mc.fund_id = f.id) as member_count
-       FROM memberships my_m
-       JOIN funds f ON f.id = my_m.fund_id
-       JOIN users admin_u ON admin_u.id = f.admin_id
-       WHERE f.id = ? AND my_m.user_id = ? AND f.deleted_at IS NULL`
-    )
-    .get(fundId, userId) as
-    | {
-        id: string;
-        name: string;
-        description: string;
-        contribution_amount: number;
-        period: FundPeriod;
-        start_date: string;
-        max_members: number;
-        admin_id: string;
-        admin_name: string;
-        current_cycle: number;
-        current_period: number;
-        status: 'active' | 'completed';
-        created_at: string;
-        my_role: 'admin' | 'member';
-        member_count: number;
-      }
-    | undefined;
+  const summary = await dbGet<{
+    id: string;
+    name: string;
+    description: string;
+    contribution_amount: number | string;
+    period: FundPeriod;
+    start_date: string;
+    max_members: number | string;
+    admin_id: string;
+    admin_name: string;
+    current_cycle: number | string;
+    current_period: number | string;
+    status: 'active' | 'completed';
+    created_at: string;
+    my_role: 'admin' | 'member';
+    member_count: number | string;
+  }>(
+    `SELECT f.id, f.name, f.description, f.contribution_amount, f.period, f.start_date,
+            f.max_members, f.admin_id, admin_u.name as admin_name,
+            f.current_cycle, f.current_period, f.status, f.created_at,
+            my_m.role as my_role,
+            (SELECT COUNT(*) FROM memberships mc WHERE mc.fund_id = f.id) as member_count
+     FROM memberships my_m
+     JOIN funds f ON f.id = my_m.fund_id
+     JOIN users admin_u ON admin_u.id = f.admin_id
+     WHERE f.id = ? AND my_m.user_id = ? AND f.deleted_at IS NULL`,
+    fundId,
+    userId
+  );
 
   if (!summary) return null;
 
@@ -511,43 +467,45 @@ export function getFundDetailForUser(
   });
   if (!allowed) return null;
 
-  const drawRows = db
-    .prepare(
-      `SELECT d.id, d.fund_id, d.cycle_number, d.period_number, d.winner_user_id,
-              w.name as winner_name, w.avatar_url as winner_avatar_url, d.pot_amount, d.eligible_user_ids_json,
-              d.nonce_hex, d.proof_hash, d.drawn_by_user_id, by_u.name as drawn_by_name, d.drawn_at
-       FROM draws d
-       JOIN users w ON w.id = d.winner_user_id
-       JOIN users by_u ON by_u.id = d.drawn_by_user_id
-       WHERE d.fund_id = ?
-       ORDER BY d.cycle_number DESC, d.period_number DESC`
-    )
-    .all(fundId) as Array<{
+  const currentCycle = Number(summary.current_cycle);
+  const currentPeriod = Number(summary.current_period);
+
+  const drawRows = await dbAll<{
     id: string;
     fund_id: string;
-    cycle_number: number;
-    period_number: number;
+    cycle_number: number | string;
+    period_number: number | string;
     winner_user_id: string;
     winner_name: string;
     winner_avatar_url: string;
-    pot_amount: number;
+    pot_amount: number | string;
     eligible_user_ids_json: string;
     nonce_hex: string;
     proof_hash: string;
     drawn_by_user_id: string;
     drawn_by_name: string;
     drawn_at: string;
-  }>;
+  }>(
+    `SELECT d.id, d.fund_id, d.cycle_number, d.period_number, d.winner_user_id,
+            w.name as winner_name, w.avatar_url as winner_avatar_url, d.pot_amount, d.eligible_user_ids_json,
+            d.nonce_hex, d.proof_hash, d.drawn_by_user_id, by_u.name as drawn_by_name, d.drawn_at
+     FROM draws d
+     JOIN users w ON w.id = d.winner_user_id
+     JOIN users by_u ON by_u.id = d.drawn_by_user_id
+     WHERE d.fund_id = ?
+     ORDER BY d.cycle_number DESC, d.period_number DESC`,
+    fundId
+  );
 
   const draws: DrawRecord[] = drawRows.map((d) => ({
     id: d.id,
     fundId: d.fund_id,
-    cycleNumber: d.cycle_number,
-    periodNumber: d.period_number,
+    cycleNumber: Number(d.cycle_number),
+    periodNumber: Number(d.period_number),
     winnerUserId: d.winner_user_id,
     winnerName: d.winner_name,
     winnerAvatarUrl: d.winner_avatar_url ?? '',
-    potAmount: d.pot_amount,
+    potAmount: Number(d.pot_amount),
     eligibleUserIds: JSON.parse(d.eligible_user_ids_json) as string[],
     nonceHex: d.nonce_hex,
     proofHash: d.proof_hash,
@@ -558,26 +516,12 @@ export function getFundDetailForUser(
 
   const currentCycleWinners = new Map<string, number>();
   for (const draw of draws) {
-    if (draw.cycleNumber === summary.current_cycle) {
+    if (draw.cycleNumber === currentCycle) {
       currentCycleWinners.set(draw.winnerUserId, draw.periodNumber);
     }
   }
 
-  const memberRows = db
-    .prepare(
-      `SELECT m.user_id, u.name, u.email, u.phone, u.bio, u.avatar_url, m.role, m.invite_code, m.joined_at,
-              c.status as contrib_status, c.member_confirmed_at, c.admin_verified_at
-       FROM memberships m
-       JOIN users u ON u.id = m.user_id
-       LEFT JOIN contributions c
-         ON c.fund_id = m.fund_id
-        AND c.user_id = m.user_id
-        AND c.cycle_number = ?
-        AND c.period_number = ?
-       WHERE m.fund_id = ?
-       ORDER BY CASE WHEN m.role = 'admin' THEN 0 ELSE 1 END, m.joined_at ASC`
-    )
-    .all(summary.current_cycle, summary.current_period, fundId) as Array<{
+  const memberRows = await dbAll<{
     user_id: string;
     name: string;
     email: string;
@@ -590,7 +534,22 @@ export function getFundDetailForUser(
     contrib_status: ContributionStatus | null;
     member_confirmed_at: string | null;
     admin_verified_at: string | null;
-  }>;
+  }>(
+    `SELECT m.user_id, u.name, u.email, u.phone, u.bio, u.avatar_url, m.role, m.invite_code, m.joined_at,
+            c.status as contrib_status, c.member_confirmed_at, c.admin_verified_at
+     FROM memberships m
+     JOIN users u ON u.id = m.user_id
+     LEFT JOIN contributions c
+       ON c.fund_id = m.fund_id
+      AND c.user_id = m.user_id
+      AND c.cycle_number = ?
+      AND c.period_number = ?
+     WHERE m.fund_id = ?
+     ORDER BY CASE WHEN m.role = 'admin' THEN 0 ELSE 1 END, m.joined_at ASC`,
+    currentCycle,
+    currentPeriod,
+    fundId
+  );
 
   const isFundAdmin = activeRole === 'admin' && summary.admin_id === userId;
 
@@ -619,16 +578,7 @@ export function getFundDetailForUser(
 
   let invites: MemberInviteRecord[] = [];
   if (isFundAdmin) {
-    const inviteRows = db
-      .prepare(
-        `SELECT i.id, i.fund_id, i.invite_code, i.target_name, i.target_email, i.target_phone,
-                i.status, i.accepted_by_user_id, u.name as accepted_by_name, i.created_at, i.accepted_at
-         FROM member_invites i
-         LEFT JOIN users u ON u.id = i.accepted_by_user_id
-         WHERE i.fund_id = ?
-         ORDER BY CASE WHEN i.status = 'pending' THEN 0 WHEN i.status = 'accepted' THEN 1 ELSE 2 END, i.created_at DESC`
-      )
-      .all(fundId) as Array<{
+    const inviteRows = await dbAll<{
       id: string;
       fund_id: string;
       invite_code: string;
@@ -640,7 +590,15 @@ export function getFundDetailForUser(
       accepted_by_name: string | null;
       created_at: string;
       accepted_at: string | null;
-    }>;
+    }>(
+      `SELECT i.id, i.fund_id, i.invite_code, i.target_name, i.target_email, i.target_phone,
+              i.status, i.accepted_by_user_id, u.name as accepted_by_name, i.created_at, i.accepted_at
+       FROM member_invites i
+       LEFT JOIN users u ON u.id = i.accepted_by_user_id
+       WHERE i.fund_id = ?
+       ORDER BY CASE WHEN i.status = 'pending' THEN 0 WHEN i.status = 'accepted' THEN 1 ELSE 2 END, i.created_at DESC`,
+      fundId
+    );
 
     invites = inviteRows.map((inv) => ({
       id: inv.id,
@@ -661,97 +619,246 @@ export function getFundDetailForUser(
     id: summary.id,
     name: summary.name,
     description: summary.description,
-    contributionAmount: summary.contribution_amount,
+    contributionAmount: Number(summary.contribution_amount),
     period: summary.period,
     startDate: summary.start_date,
-    maxMembers: summary.max_members,
+    maxMembers: Number(summary.max_members),
     adminId: summary.admin_id,
     adminName: summary.admin_name,
-    currentCycle: summary.current_cycle,
-    currentPeriod: summary.current_period,
+    currentCycle,
+    currentPeriod,
     status: summary.status,
     createdAt: summary.created_at,
     myRole: summary.my_role,
-    memberCount: summary.member_count,
+    memberCount: Number(summary.member_count),
     members,
     draws,
     invites,
   };
 }
 
-export function createMemberInviteForFund(params: {
+export async function confirmMemberContribution(params: {
+  fundId: string;
+  userId: string;
+  cycleNumber: number;
+  periodNumber: number;
+  amount: number;
+}): Promise<void> {
+  const now = new Date().toISOString();
+  const existing = await dbGet<{ id: string; status: string }>(
+    `SELECT id, status FROM contributions
+     WHERE fund_id = ? AND user_id = ? AND cycle_number = ? AND period_number = ?`,
+    params.fundId,
+    params.userId,
+    params.cycleNumber,
+    params.periodNumber
+  );
+
+  if (existing?.status === 'admin_verified') return;
+
+  if (existing) {
+    await dbRun(
+      `UPDATE contributions
+       SET status = 'member_confirmed', member_confirmed_at = ?
+       WHERE id = ?`,
+      now,
+      existing.id
+    );
+  } else {
+    await dbRun(
+      `INSERT INTO contributions (id, fund_id, user_id, cycle_number, period_number, amount, status, member_confirmed_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'member_confirmed', ?)`,
+      `c-${crypto.randomUUID()}`,
+      params.fundId,
+      params.userId,
+      params.cycleNumber,
+      params.periodNumber,
+      params.amount,
+      now
+    );
+  }
+}
+
+export async function verifyContributionsForFund(params: {
+  fundId: string;
+  cycleNumber: number;
+  periodNumber: number;
+  amount: number;
+  targetUserIds: string[];
+}): Promise<void> {
+  const now = new Date().toISOString();
+  await withTransaction(async (tx) => {
+    for (const targetUserId of params.targetUserIds) {
+      const existing = await tx.get<{ id: string; member_confirmed_at: string | null }>(
+        `SELECT id, member_confirmed_at FROM contributions
+         WHERE fund_id = ? AND user_id = ? AND cycle_number = ? AND period_number = ?`,
+        params.fundId,
+        targetUserId,
+        params.cycleNumber,
+        params.periodNumber
+      );
+
+      if (existing) {
+        await tx.run(
+          `UPDATE contributions
+           SET status = 'admin_verified',
+               member_confirmed_at = COALESCE(member_confirmed_at, ?),
+               admin_verified_at = ?
+           WHERE id = ?`,
+          now,
+          now,
+          existing.id
+        );
+      } else {
+        await tx.run(
+          `INSERT INTO contributions (id, fund_id, user_id, cycle_number, period_number, amount, status, member_confirmed_at, admin_verified_at)
+           VALUES (?, ?, ?, ?, ?, ?, 'admin_verified', ?, ?)`,
+          `c-${crypto.randomUUID()}`,
+          params.fundId,
+          targetUserId,
+          params.cycleNumber,
+          params.periodNumber,
+          params.amount,
+          now,
+          now
+        );
+      }
+    }
+  });
+}
+
+export async function recordDrawForFund(params: {
+  drawId: string;
+  fundId: string;
+  cycleNumber: number;
+  periodNumber: number;
+  winnerUserId: string;
+  potAmount: number;
+  eligibleUserIds: string[];
+  nonceHex: string;
+  proofHash: string;
+  drawnByUserId: string;
+  drawnAt: string;
+  nextCycle: number;
+  nextPeriod: number;
+  memberUserIds: string[];
+  contributionAmount: number;
+}): Promise<void> {
+  await withTransaction(async (tx) => {
+    await tx.run(
+      `INSERT INTO draws (id, fund_id, cycle_number, period_number, winner_user_id, pot_amount, eligible_user_ids_json, nonce_hex, proof_hash, drawn_by_user_id, drawn_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      params.drawId,
+      params.fundId,
+      params.cycleNumber,
+      params.periodNumber,
+      params.winnerUserId,
+      params.potAmount,
+      JSON.stringify(params.eligibleUserIds),
+      params.nonceHex,
+      params.proofHash,
+      params.drawnByUserId,
+      params.drawnAt
+    );
+
+    await tx.run(
+      'UPDATE funds SET current_cycle = ?, current_period = ? WHERE id = ?',
+      params.nextCycle,
+      params.nextPeriod,
+      params.fundId
+    );
+
+    for (const memberUserId of params.memberUserIds) {
+      await tx.run(
+        `INSERT INTO contributions (id, fund_id, user_id, cycle_number, period_number, amount, status)
+         VALUES (?, ?, ?, ?, ?, ?, 'pending')
+         ON CONFLICT (fund_id, user_id, cycle_number, period_number) DO NOTHING`,
+        `c-${crypto.randomUUID()}`,
+        params.fundId,
+        memberUserId,
+        params.nextCycle,
+        params.nextPeriod,
+        params.contributionAmount
+      );
+    }
+  });
+}
+
+export async function createMemberInviteForFund(params: {
   fundId: string;
   adminUserId: string;
   targetName: string;
   targetEmail: string;
   targetPhone: string;
-}):
+}): Promise<
   | { ok: true; invite: MemberInviteRecord }
-  | { ok: false; code: 'NOT_FOUND' | 'FORBIDDEN' | 'CAPACITY_FULL' | 'ALREADY_MEMBER' } {
+  | { ok: false; code: 'NOT_FOUND' | 'FORBIDDEN' | 'CAPACITY_FULL' | 'ALREADY_MEMBER' }
+> {
   const { fundId, adminUserId, targetName, targetEmail, targetPhone } = params;
   const cleanEmail = targetEmail.trim().toLowerCase();
   const cleanName = targetName.trim();
   const cleanPhone = targetPhone.trim();
 
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    const fund = db
-      .prepare('SELECT id, admin_id, max_members FROM funds WHERE id = ? AND deleted_at IS NULL')
-      .get(fundId) as { id: string; admin_id: string; max_members: number } | undefined;
+  return withTransaction(async (tx) => {
+    const fund = await tx.get<{ id: string; admin_id: string; max_members: number | string }>(
+      'SELECT id, admin_id, max_members FROM funds WHERE id = ? AND deleted_at IS NULL',
+      fundId
+    );
 
     if (!fund) {
-      db.exec('ROLLBACK');
-      return { ok: false, code: 'NOT_FOUND' };
+      return { ok: false as const, code: 'NOT_FOUND' as const };
     }
     if (fund.admin_id !== adminUserId) {
-      db.exec('ROLLBACK');
-      return { ok: false, code: 'FORBIDDEN' };
+      return { ok: false as const, code: 'FORBIDDEN' as const };
     }
 
     if (cleanEmail) {
-      const existingMember = db
-        .prepare(
-          `SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id
-           WHERE m.fund_id = ? AND LOWER(u.email) = ?`
-        )
-        .get(fundId, cleanEmail);
+      const existingMember = await tx.get(
+        `SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id
+         WHERE m.fund_id = ? AND LOWER(u.email) = ?`,
+        fundId,
+        cleanEmail
+      );
       if (existingMember) {
-        db.exec('ROLLBACK');
-        return { ok: false, code: 'ALREADY_MEMBER' };
+        return { ok: false as const, code: 'ALREADY_MEMBER' as const };
       }
     }
 
-    const currentMembers = (
-      db.prepare('SELECT COUNT(*) as c FROM memberships WHERE fund_id = ?').get(fundId) as {
-        c: number;
-      }
-    ).c;
-    const pendingInvites = (
-      db
-        .prepare(
-          "SELECT COUNT(*) as c FROM member_invites WHERE fund_id = ? AND status = 'pending'"
-        )
-        .get(fundId) as { c: number }
-    ).c;
+    const currentMembersRow = await tx.get<{ c: number | string }>(
+      'SELECT COUNT(*) as c FROM memberships WHERE fund_id = ?',
+      fundId
+    );
+    const pendingInvitesRow = await tx.get<{ c: number | string }>(
+      "SELECT COUNT(*) as c FROM member_invites WHERE fund_id = ? AND status = 'pending'",
+      fundId
+    );
 
-    if (currentMembers + pendingInvites >= fund.max_members) {
-      db.exec('ROLLBACK');
-      return { ok: false, code: 'CAPACITY_FULL' };
+    const currentMembers = Number(currentMembersRow?.c ?? 0);
+    const pendingInvites = Number(pendingInvitesRow?.c ?? 0);
+
+    if (currentMembers + pendingInvites >= Number(fund.max_members)) {
+      return { ok: false as const, code: 'CAPACITY_FULL' as const };
     }
 
     const inviteId = `inv-${crypto.randomUUID()}`;
-    const inviteCode = generateUniqueInviteCode('HAF');
+    const inviteCode = await generateUniqueInviteCode('HAF', tx);
     const now = new Date().toISOString();
 
-    db.prepare(
+    await tx.run(
       `INSERT INTO member_invites (id, fund_id, invite_code, target_name, target_email, target_phone, status, created_by_user_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)`
-    ).run(inviteId, fundId, inviteCode, cleanName, cleanEmail, cleanPhone, adminUserId, now);
-
-    db.exec('COMMIT');
+       VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+      inviteId,
+      fundId,
+      inviteCode,
+      cleanName,
+      cleanEmail,
+      cleanPhone,
+      adminUserId,
+      now
+    );
 
     return {
-      ok: true,
+      ok: true as const,
       invite: {
         id: inviteId,
         fundId,
@@ -759,42 +866,40 @@ export function createMemberInviteForFund(params: {
         targetName: cleanName,
         targetEmail: cleanEmail,
         targetPhone: cleanPhone,
-        status: 'pending',
+        status: 'pending' as const,
         acceptedByUserId: null,
         acceptedByName: null,
         createdAt: now,
         acceptedAt: null,
       },
     };
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
+  });
 }
 
-export function revokeMemberInviteForFund(params: {
+export async function revokeMemberInviteForFund(params: {
   fundId: string;
   inviteId: string;
   adminUserId: string;
-}): { ok: boolean } {
-  const fund = db
-    .prepare('SELECT admin_id FROM funds WHERE id = ? AND deleted_at IS NULL')
-    .get(params.fundId) as { admin_id: string } | undefined;
+}): Promise<{ ok: boolean }> {
+  const fund = await dbGet<{ admin_id: string }>(
+    'SELECT admin_id FROM funds WHERE id = ? AND deleted_at IS NULL',
+    params.fundId
+  );
   if (!fund || fund.admin_id !== params.adminUserId) return { ok: false };
 
-  const res = db
-    .prepare(
-      "UPDATE member_invites SET status = 'revoked' WHERE id = ? AND fund_id = ? AND status = 'pending'"
-    )
-    .run(params.inviteId, params.fundId);
+  const res = await dbRun(
+    "UPDATE member_invites SET status = 'revoked' WHERE id = ? AND fund_id = ? AND status = 'pending'",
+    params.inviteId,
+    params.fundId
+  );
   return { ok: res.changes > 0 };
 }
 
-export function redeemMemberInvite(params: {
+export async function redeemMemberInvite(params: {
   rawCode: string;
   userId: string;
   userEmail: string;
-}):
+}): Promise<
   | { ok: true; fundId: string }
   | {
       ok: false;
@@ -805,81 +910,77 @@ export function redeemMemberInvite(params: {
         | 'ALREADY_MEMBER'
         | 'ADMIN_CANNOT_JOIN'
         | 'CAPACITY_FULL';
-    } {
+    }
+> {
   const cleanCode = normalizeInviteCode(params.rawCode);
   if (!cleanCode) return { ok: false, code: 'INVALID_CODE' };
 
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    const invite = db
-      .prepare(
-        `SELECT i.id, i.fund_id, i.invite_code, i.target_email, i.status,
-                f.admin_id, f.max_members, f.contribution_amount, f.current_cycle, f.current_period, f.deleted_at
-         FROM member_invites i
-         JOIN funds f ON f.id = i.fund_id
-         WHERE UPPER(i.invite_code) = ?`
-      )
-      .get(cleanCode) as
-      | {
-          id: string;
-          fund_id: string;
-          invite_code: string;
-          target_email: string;
-          status: string;
-          admin_id: string;
-          max_members: number;
-          contribution_amount: number;
-          current_cycle: number;
-          current_period: number;
-          deleted_at: string | null;
-        }
-      | undefined;
+  return withTransaction(async (tx) => {
+    const invite = await tx.get<{
+      id: string;
+      fund_id: string;
+      invite_code: string;
+      target_email: string;
+      status: string;
+      admin_id: string;
+      max_members: number | string;
+      contribution_amount: number | string;
+      current_cycle: number | string;
+      current_period: number | string;
+      deleted_at: string | null;
+    }>(
+      `SELECT i.id, i.fund_id, i.invite_code, i.target_email, i.status,
+              f.admin_id, f.max_members, f.contribution_amount, f.current_cycle, f.current_period, f.deleted_at
+       FROM member_invites i
+       JOIN funds f ON f.id = i.fund_id
+       WHERE UPPER(i.invite_code) = ?`,
+      cleanCode
+    );
 
     if (!invite || invite.deleted_at !== null || invite.status !== 'pending') {
-      db.exec('ROLLBACK');
-      return { ok: false, code: 'NOT_FOUND' };
+      return { ok: false as const, code: 'NOT_FOUND' as const };
     }
 
     if (invite.admin_id === params.userId) {
-      db.exec('ROLLBACK');
-      return { ok: false, code: 'ADMIN_CANNOT_JOIN' };
+      return { ok: false as const, code: 'ADMIN_CANNOT_JOIN' as const };
     }
 
     if (
       invite.target_email &&
       invite.target_email.trim().toLowerCase() !== params.userEmail.trim().toLowerCase()
     ) {
-      db.exec('ROLLBACK');
-      return { ok: false, code: 'EMAIL_MISMATCH' };
+      return { ok: false as const, code: 'EMAIL_MISMATCH' as const };
     }
 
-    const already = db
-      .prepare('SELECT id FROM memberships WHERE fund_id = ? AND user_id = ?')
-      .get(invite.fund_id, params.userId) as { id: string } | undefined;
+    const already = await tx.get<{ id: string }>(
+      'SELECT id FROM memberships WHERE fund_id = ? AND user_id = ?',
+      invite.fund_id,
+      params.userId
+    );
     if (already) {
-      db.exec('ROLLBACK');
-      return { ok: false, code: 'ALREADY_MEMBER' };
+      return { ok: false as const, code: 'ALREADY_MEMBER' as const };
     }
 
-    const currentCount = (
-      db.prepare('SELECT COUNT(*) as c FROM memberships WHERE fund_id = ?').get(invite.fund_id) as {
-        c: number;
-      }
-    ).c;
+    const countRow = await tx.get<{ c: number | string }>(
+      'SELECT COUNT(*) as c FROM memberships WHERE fund_id = ?',
+      invite.fund_id
+    );
+    const currentCount = Number(countRow?.c ?? 0);
 
-    if (currentCount >= invite.max_members) {
-      db.exec('ROLLBACK');
-      return { ok: false, code: 'CAPACITY_FULL' };
+    if (currentCount >= Number(invite.max_members)) {
+      return { ok: false as const, code: 'CAPACITY_FULL' as const };
     }
 
     const now = new Date().toISOString();
-    db.prepare(
-      "UPDATE member_invites SET status = 'accepted', accepted_by_user_id = ?, accepted_at = ? WHERE id = ?"
-    ).run(params.userId, now, invite.id);
+    await tx.run(
+      "UPDATE member_invites SET status = 'accepted', accepted_by_user_id = ?, accepted_at = ? WHERE id = ?",
+      params.userId,
+      now,
+      invite.id
+    );
 
-    db.prepare(
-      'INSERT INTO memberships (id, fund_id, user_id, role, invite_code, joined_at) VALUES (?, ?, ?, ?, ?, ?)'
-    ).run(
+    await tx.run(
+      'INSERT INTO memberships (id, fund_id, user_id, role, invite_code, joined_at) VALUES (?, ?, ?, ?, ?, ?)',
       `mem-${crypto.randomUUID()}`,
       invite.fund_id,
       params.userId,
@@ -888,39 +989,36 @@ export function redeemMemberInvite(params: {
       now
     );
 
-    db.prepare(
-      `INSERT OR IGNORE INTO contributions (id, fund_id, user_id, cycle_number, period_number, amount, status)
-       VALUES (?, ?, ?, ?, ?, ?, 'pending')`
-    ).run(
+    await tx.run(
+      `INSERT INTO contributions (id, fund_id, user_id, cycle_number, period_number, amount, status)
+       VALUES (?, ?, ?, ?, ?, ?, 'pending')
+       ON CONFLICT (fund_id, user_id, cycle_number, period_number) DO NOTHING`,
       `c-${crypto.randomUUID()}`,
       invite.fund_id,
       params.userId,
-      invite.current_cycle,
-      invite.current_period,
-      invite.contribution_amount
+      Number(invite.current_cycle),
+      Number(invite.current_period),
+      Number(invite.contribution_amount)
     );
 
-    db.exec('COMMIT');
-    return { ok: true, fundId: invite.fund_id };
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
+    return { ok: true as const, fundId: invite.fund_id };
+  });
 }
 
-export function adminAddMemberToFund(params: {
+export async function adminAddMemberToFund(params: {
   fundId: string;
   adminUserId: string;
   name: string;
   email: string;
   phone: string;
-}):
+}): Promise<
   | { ok: true; mode: 'added_directly'; inviteCode: string }
   | { ok: true; mode: 'invite_created'; invite: MemberInviteRecord }
   | {
       ok: false;
       code: 'NOT_FOUND' | 'FORBIDDEN' | 'INVALID_INPUT' | 'ALREADY_MEMBER' | 'CAPACITY_FULL';
-    } {
+    }
+> {
   const cleanEmail = params.email.trim().toLowerCase();
   const cleanName = params.name.trim();
   const cleanPhone = params.phone.trim();
@@ -928,64 +1026,59 @@ export function adminAddMemberToFund(params: {
     return { ok: false, code: 'INVALID_INPUT' };
   }
 
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    const fund = db
-      .prepare(
-        'SELECT id, admin_id, max_members, contribution_amount, current_cycle, current_period FROM funds WHERE id = ? AND deleted_at IS NULL'
-      )
-      .get(params.fundId) as
-      | {
-          id: string;
-          admin_id: string;
-          max_members: number;
-          contribution_amount: number;
-          current_cycle: number;
-          current_period: number;
-        }
-      | undefined;
+  return withTransaction(async (tx) => {
+    const fund = await tx.get<{
+      id: string;
+      admin_id: string;
+      max_members: number | string;
+      contribution_amount: number | string;
+      current_cycle: number | string;
+      current_period: number | string;
+    }>(
+      'SELECT id, admin_id, max_members, contribution_amount, current_cycle, current_period FROM funds WHERE id = ? AND deleted_at IS NULL',
+      params.fundId
+    );
 
     if (!fund) {
-      db.exec('ROLLBACK');
-      return { ok: false, code: 'NOT_FOUND' };
+      return { ok: false as const, code: 'NOT_FOUND' as const };
     }
     if (fund.admin_id !== params.adminUserId) {
-      db.exec('ROLLBACK');
-      return { ok: false, code: 'FORBIDDEN' };
+      return { ok: false as const, code: 'FORBIDDEN' as const };
     }
 
-    const existingUser = db
-      .prepare('SELECT id, name, email, phone FROM users WHERE LOWER(email) = ?')
-      .get(cleanEmail) as
-      | { id: string; name: string; email: string; phone: string }
-      | undefined;
+    const existingUser = await tx.get<{
+      id: string;
+      name: string;
+      email: string;
+      phone: string;
+    }>('SELECT id, name, email, phone FROM users WHERE LOWER(email) = ?', cleanEmail);
 
-    const currentMembers = (
-      db.prepare('SELECT COUNT(*) as c FROM memberships WHERE fund_id = ?').get(params.fundId) as {
-        c: number;
-      }
-    ).c;
+    const currentMembersRow = await tx.get<{ c: number | string }>(
+      'SELECT COUNT(*) as c FROM memberships WHERE fund_id = ?',
+      params.fundId
+    );
+    const currentMembers = Number(currentMembersRow?.c ?? 0);
+    const maxMembers = Number(fund.max_members);
 
     if (existingUser) {
-      const alreadyInFund = db
-        .prepare('SELECT id FROM memberships WHERE fund_id = ? AND user_id = ?')
-        .get(params.fundId, existingUser.id);
+      const alreadyInFund = await tx.get(
+        'SELECT id FROM memberships WHERE fund_id = ? AND user_id = ?',
+        params.fundId,
+        existingUser.id
+      );
       if (alreadyInFund) {
-        db.exec('ROLLBACK');
-        return { ok: false, code: 'ALREADY_MEMBER' };
+        return { ok: false as const, code: 'ALREADY_MEMBER' as const };
       }
-      if (currentMembers >= fund.max_members) {
-        db.exec('ROLLBACK');
-        return { ok: false, code: 'CAPACITY_FULL' };
+      if (currentMembers >= maxMembers) {
+        return { ok: false as const, code: 'CAPACITY_FULL' as const };
       }
 
-      const inviteCode = generateUniqueInviteCode('HAF');
+      const inviteCode = await generateUniqueInviteCode('HAF', tx);
       const now = new Date().toISOString();
 
-      db.prepare(
+      await tx.run(
         `INSERT INTO member_invites (id, fund_id, invite_code, target_name, target_email, target_phone, status, created_by_user_id, accepted_by_user_id, created_at, accepted_at)
-         VALUES (?, ?, ?, ?, ?, ?, 'accepted', ?, ?, ?, ?)`
-      ).run(
+         VALUES (?, ?, ?, ?, ?, ?, 'accepted', ?, ?, ?, ?)`,
         `inv-${crypto.randomUUID()}`,
         params.fundId,
         inviteCode,
@@ -998,48 +1091,48 @@ export function adminAddMemberToFund(params: {
         now
       );
 
-      db.prepare(
-        'INSERT INTO memberships (id, fund_id, user_id, role, invite_code, joined_at) VALUES (?, ?, ?, ?, ?, ?)'
-      ).run(`mem-${crypto.randomUUID()}`, params.fundId, existingUser.id, 'member', inviteCode, now);
+      await tx.run(
+        'INSERT INTO memberships (id, fund_id, user_id, role, invite_code, joined_at) VALUES (?, ?, ?, ?, ?, ?)',
+        `mem-${crypto.randomUUID()}`,
+        params.fundId,
+        existingUser.id,
+        'member',
+        inviteCode,
+        now
+      );
 
-      db.prepare(
-        `INSERT OR IGNORE INTO contributions (id, fund_id, user_id, cycle_number, period_number, amount, status)
-         VALUES (?, ?, ?, ?, ?, ?, 'pending')`
-      ).run(
+      await tx.run(
+        `INSERT INTO contributions (id, fund_id, user_id, cycle_number, period_number, amount, status)
+         VALUES (?, ?, ?, ?, ?, ?, 'pending')
+         ON CONFLICT (fund_id, user_id, cycle_number, period_number) DO NOTHING`,
         `c-${crypto.randomUUID()}`,
         params.fundId,
         existingUser.id,
-        fund.current_cycle,
-        fund.current_period,
-        fund.contribution_amount
+        Number(fund.current_cycle),
+        Number(fund.current_period),
+        Number(fund.contribution_amount)
       );
 
-      db.exec('COMMIT');
-      return { ok: true, mode: 'added_directly', inviteCode };
+      return { ok: true as const, mode: 'added_directly' as const, inviteCode };
     }
 
-    // User hasn't registered yet: issue a unique invite code bound to their email
-    const pendingInvites = (
-      db
-        .prepare(
-          "SELECT COUNT(*) as c FROM member_invites WHERE fund_id = ? AND status = 'pending'"
-        )
-        .get(params.fundId) as { c: number }
-    ).c;
+    const pendingRow = await tx.get<{ c: number | string }>(
+      "SELECT COUNT(*) as c FROM member_invites WHERE fund_id = ? AND status = 'pending'",
+      params.fundId
+    );
+    const pendingInvites = Number(pendingRow?.c ?? 0);
 
-    if (currentMembers + pendingInvites >= fund.max_members) {
-      db.exec('ROLLBACK');
-      return { ok: false, code: 'CAPACITY_FULL' };
+    if (currentMembers + pendingInvites >= maxMembers) {
+      return { ok: false as const, code: 'CAPACITY_FULL' as const };
     }
 
     const inviteId = `inv-${crypto.randomUUID()}`;
-    const inviteCode = generateUniqueInviteCode('HAF');
+    const inviteCode = await generateUniqueInviteCode('HAF', tx);
     const now = new Date().toISOString();
 
-    db.prepare(
+    await tx.run(
       `INSERT INTO member_invites (id, fund_id, invite_code, target_name, target_email, target_phone, status, created_by_user_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)`
-    ).run(
+       VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
       inviteId,
       params.fundId,
       inviteCode,
@@ -1050,10 +1143,9 @@ export function adminAddMemberToFund(params: {
       now
     );
 
-    db.exec('COMMIT');
     return {
-      ok: true,
-      mode: 'invite_created',
+      ok: true as const,
+      mode: 'invite_created' as const,
       invite: {
         id: inviteId,
         fundId: params.fundId,
@@ -1061,72 +1153,69 @@ export function adminAddMemberToFund(params: {
         targetName: cleanName,
         targetEmail: cleanEmail,
         targetPhone: cleanPhone,
-        status: 'pending',
+        status: 'pending' as const,
         acceptedByUserId: null,
         acceptedByName: null,
         createdAt: now,
         acceptedAt: null,
       },
     };
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
+  });
 }
 
-export function adminRemoveMemberFromFund(params: {
+export async function adminRemoveMemberFromFund(params: {
   fundId: string;
   adminUserId: string;
   memberUserId: string;
-}):
+}): Promise<
   | { ok: true }
-  | { ok: false; code: 'NOT_FOUND' | 'FORBIDDEN' | 'CANNOT_REMOVE_ADMIN' | 'MEMBER_NOT_FOUND' } {
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    const fund = db
-      .prepare(
-        'SELECT id, admin_id, current_cycle, current_period FROM funds WHERE id = ? AND deleted_at IS NULL'
-      )
-      .get(params.fundId) as
-      | { id: string; admin_id: string; current_cycle: number; current_period: number }
-      | undefined;
+  | { ok: false; code: 'NOT_FOUND' | 'FORBIDDEN' | 'CANNOT_REMOVE_ADMIN' | 'MEMBER_NOT_FOUND' }
+> {
+  return withTransaction(async (tx) => {
+    const fund = await tx.get<{
+      id: string;
+      admin_id: string;
+      current_cycle: number | string;
+      current_period: number | string;
+    }>(
+      'SELECT id, admin_id, current_cycle, current_period FROM funds WHERE id = ? AND deleted_at IS NULL',
+      params.fundId
+    );
 
     if (!fund) {
-      db.exec('ROLLBACK');
-      return { ok: false, code: 'NOT_FOUND' };
+      return { ok: false as const, code: 'NOT_FOUND' as const };
     }
     if (fund.admin_id !== params.adminUserId) {
-      db.exec('ROLLBACK');
-      return { ok: false, code: 'FORBIDDEN' };
+      return { ok: false as const, code: 'FORBIDDEN' as const };
     }
     if (params.memberUserId === fund.admin_id) {
-      db.exec('ROLLBACK');
-      return { ok: false, code: 'CANNOT_REMOVE_ADMIN' };
+      return { ok: false as const, code: 'CANNOT_REMOVE_ADMIN' as const };
     }
 
-    const mem = db
-      .prepare('SELECT id FROM memberships WHERE fund_id = ? AND user_id = ?')
-      .get(params.fundId, params.memberUserId) as { id: string } | undefined;
+    const mem = await tx.get<{ id: string }>(
+      'SELECT id FROM memberships WHERE fund_id = ? AND user_id = ?',
+      params.fundId,
+      params.memberUserId
+    );
 
     if (!mem) {
-      db.exec('ROLLBACK');
-      return { ok: false, code: 'MEMBER_NOT_FOUND' };
+      return { ok: false as const, code: 'MEMBER_NOT_FOUND' as const };
     }
 
-    db.prepare('DELETE FROM memberships WHERE id = ?').run(mem.id);
-    db.prepare(
-      'DELETE FROM contributions WHERE fund_id = ? AND user_id = ? AND cycle_number = ? AND period_number = ?'
-    ).run(params.fundId, params.memberUserId, fund.current_cycle, fund.current_period);
+    await tx.run('DELETE FROM memberships WHERE id = ?', mem.id);
+    await tx.run(
+      'DELETE FROM contributions WHERE fund_id = ? AND user_id = ? AND cycle_number = ? AND period_number = ?',
+      params.fundId,
+      params.memberUserId,
+      Number(fund.current_cycle),
+      Number(fund.current_period)
+    );
 
-    db.exec('COMMIT');
-    return { ok: true };
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
+    return { ok: true as const };
+  });
 }
 
-export function adminReplaceMemberInFund(params: {
+export async function adminReplaceMemberInFund(params: {
   fundId: string;
   adminUserId: string;
   oldMemberUserId: string;
@@ -1134,7 +1223,7 @@ export function adminReplaceMemberInFund(params: {
   newEmail: string;
   newPhone: string;
   transferCurrentPayment?: boolean;
-}):
+}): Promise<
   | { ok: true; mode: 'replaced_directly'; inviteCode: string }
   | { ok: true; mode: 'replaced_with_invite'; invite: MemberInviteRecord }
   | {
@@ -1146,7 +1235,8 @@ export function adminReplaceMemberInFund(params: {
         | 'MEMBER_NOT_FOUND'
         | 'INVALID_INPUT'
         | 'ALREADY_MEMBER';
-    } {
+    }
+> {
   const cleanEmail = params.newEmail.trim().toLowerCase();
   const cleanName = params.newName.trim();
   const cleanPhone = params.newPhone.trim();
@@ -1154,89 +1244,90 @@ export function adminReplaceMemberInFund(params: {
     return { ok: false, code: 'INVALID_INPUT' };
   }
 
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    const fund = db
-      .prepare(
-        'SELECT id, admin_id, contribution_amount, current_cycle, current_period FROM funds WHERE id = ? AND deleted_at IS NULL'
-      )
-      .get(params.fundId) as
-      | {
-          id: string;
-          admin_id: string;
-          contribution_amount: number;
-          current_cycle: number;
-          current_period: number;
-        }
-      | undefined;
+  return withTransaction(async (tx) => {
+    const fund = await tx.get<{
+      id: string;
+      admin_id: string;
+      contribution_amount: number | string;
+      current_cycle: number | string;
+      current_period: number | string;
+    }>(
+      'SELECT id, admin_id, contribution_amount, current_cycle, current_period FROM funds WHERE id = ? AND deleted_at IS NULL',
+      params.fundId
+    );
 
     if (!fund) {
-      db.exec('ROLLBACK');
-      return { ok: false, code: 'NOT_FOUND' };
+      return { ok: false as const, code: 'NOT_FOUND' as const };
     }
     if (fund.admin_id !== params.adminUserId) {
-      db.exec('ROLLBACK');
-      return { ok: false, code: 'FORBIDDEN' };
+      return { ok: false as const, code: 'FORBIDDEN' as const };
     }
     if (params.oldMemberUserId === fund.admin_id) {
-      db.exec('ROLLBACK');
-      return { ok: false, code: 'CANNOT_REPLACE_ADMIN' };
+      return { ok: false as const, code: 'CANNOT_REPLACE_ADMIN' as const };
     }
 
-    const oldMem = db
-      .prepare('SELECT id FROM memberships WHERE fund_id = ? AND user_id = ?')
-      .get(params.fundId, params.oldMemberUserId) as { id: string } | undefined;
+    const oldMem = await tx.get<{ id: string }>(
+      'SELECT id FROM memberships WHERE fund_id = ? AND user_id = ?',
+      params.fundId,
+      params.oldMemberUserId
+    );
     if (!oldMem) {
-      db.exec('ROLLBACK');
-      return { ok: false, code: 'MEMBER_NOT_FOUND' };
+      return { ok: false as const, code: 'MEMBER_NOT_FOUND' as const };
     }
 
-    const existingTargetUser = db
-      .prepare('SELECT id, name, email, phone FROM users WHERE LOWER(email) = ?')
-      .get(cleanEmail) as
-      | { id: string; name: string; email: string; phone: string }
-      | undefined;
+    const existingTargetUser = await tx.get<{
+      id: string;
+      name: string;
+      email: string;
+      phone: string;
+    }>('SELECT id, name, email, phone FROM users WHERE LOWER(email) = ?', cleanEmail);
 
     if (existingTargetUser) {
       if (existingTargetUser.id === params.oldMemberUserId) {
-        db.exec('ROLLBACK');
-        return { ok: false, code: 'ALREADY_MEMBER' };
+        return { ok: false as const, code: 'ALREADY_MEMBER' as const };
       }
-      const alreadyInFund = db
-        .prepare('SELECT id FROM memberships WHERE fund_id = ? AND user_id = ?')
-        .get(params.fundId, existingTargetUser.id);
+      const alreadyInFund = await tx.get(
+        'SELECT id FROM memberships WHERE fund_id = ? AND user_id = ?',
+        params.fundId,
+        existingTargetUser.id
+      );
       if (alreadyInFund) {
-        db.exec('ROLLBACK');
-        return { ok: false, code: 'ALREADY_MEMBER' };
+        return { ok: false as const, code: 'ALREADY_MEMBER' as const };
       }
     }
 
-    const oldContrib = db
-      .prepare(
-        'SELECT status, member_confirmed_at, admin_verified_at FROM contributions WHERE fund_id = ? AND user_id = ? AND cycle_number = ? AND period_number = ?'
-      )
-      .get(params.fundId, params.oldMemberUserId, fund.current_cycle, fund.current_period) as
-      | {
-          status: ContributionStatus;
-          member_confirmed_at: string | null;
-          admin_verified_at: string | null;
-        }
-      | undefined;
+    const currentCycle = Number(fund.current_cycle);
+    const currentPeriod = Number(fund.current_period);
+    const contributionAmount = Number(fund.contribution_amount);
 
-    // Remove departing member
-    db.prepare('DELETE FROM memberships WHERE id = ?').run(oldMem.id);
-    db.prepare(
-      'DELETE FROM contributions WHERE fund_id = ? AND user_id = ? AND cycle_number = ? AND period_number = ?'
-    ).run(params.fundId, params.oldMemberUserId, fund.current_cycle, fund.current_period);
+    const oldContrib = await tx.get<{
+      status: ContributionStatus;
+      member_confirmed_at: string | null;
+      admin_verified_at: string | null;
+    }>(
+      'SELECT status, member_confirmed_at, admin_verified_at FROM contributions WHERE fund_id = ? AND user_id = ? AND cycle_number = ? AND period_number = ?',
+      params.fundId,
+      params.oldMemberUserId,
+      currentCycle,
+      currentPeriod
+    );
+
+    await tx.run('DELETE FROM memberships WHERE id = ?', oldMem.id);
+    await tx.run(
+      'DELETE FROM contributions WHERE fund_id = ? AND user_id = ? AND cycle_number = ? AND period_number = ?',
+      params.fundId,
+      params.oldMemberUserId,
+      currentCycle,
+      currentPeriod
+    );
 
     const now = new Date().toISOString();
-    const inviteCode = generateUniqueInviteCode('HAF');
+    const inviteCode = await generateUniqueInviteCode('HAF', tx);
 
     if (existingTargetUser) {
-      db.prepare(
+      await tx.run(
         `INSERT INTO member_invites (id, fund_id, invite_code, target_name, target_email, target_phone, status, created_by_user_id, accepted_by_user_id, created_at, accepted_at)
-         VALUES (?, ?, ?, ?, ?, ?, 'accepted', ?, ?, ?, ?)`
-      ).run(
+         VALUES (?, ?, ?, ?, ?, ?, 'accepted', ?, ?, ?, ?)`,
         `inv-${crypto.randomUUID()}`,
         params.fundId,
         inviteCode,
@@ -1249,9 +1340,8 @@ export function adminReplaceMemberInFund(params: {
         now
       );
 
-      db.prepare(
-        'INSERT INTO memberships (id, fund_id, user_id, role, invite_code, joined_at) VALUES (?, ?, ?, ?, ?, ?)'
-      ).run(
+      await tx.run(
+        'INSERT INTO memberships (id, fund_id, user_id, role, invite_code, joined_at) VALUES (?, ?, ?, ?, ?, ?)',
         `mem-${crypto.randomUUID()}`,
         params.fundId,
         existingTargetUser.id,
@@ -1263,31 +1353,28 @@ export function adminReplaceMemberInFund(params: {
       const carryVerified = Boolean(
         params.transferCurrentPayment && oldContrib?.status === 'admin_verified'
       );
-      db.prepare(
-        `INSERT OR IGNORE INTO contributions (id, fund_id, user_id, cycle_number, period_number, amount, status, member_confirmed_at, admin_verified_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      ).run(
+      await tx.run(
+        `INSERT INTO contributions (id, fund_id, user_id, cycle_number, period_number, amount, status, member_confirmed_at, admin_verified_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (fund_id, user_id, cycle_number, period_number) DO NOTHING`,
         `c-${crypto.randomUUID()}`,
         params.fundId,
         existingTargetUser.id,
-        fund.current_cycle,
-        fund.current_period,
-        fund.contribution_amount,
+        currentCycle,
+        currentPeriod,
+        contributionAmount,
         carryVerified ? 'admin_verified' : 'pending',
         carryVerified ? oldContrib?.member_confirmed_at ?? now : null,
         carryVerified ? oldContrib?.admin_verified_at ?? now : null
       );
 
-      db.exec('COMMIT');
-      return { ok: true, mode: 'replaced_directly', inviteCode };
+      return { ok: true as const, mode: 'replaced_directly' as const, inviteCode };
     }
 
-    // Target email does not have an account yet -> create unique pending invite for replacement
     const inviteId = `inv-${crypto.randomUUID()}`;
-    db.prepare(
+    await tx.run(
       `INSERT INTO member_invites (id, fund_id, invite_code, target_name, target_email, target_phone, status, created_by_user_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)`
-    ).run(
+       VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
       inviteId,
       params.fundId,
       inviteCode,
@@ -1298,10 +1385,9 @@ export function adminReplaceMemberInFund(params: {
       now
     );
 
-    db.exec('COMMIT');
     return {
-      ok: true,
-      mode: 'replaced_with_invite',
+      ok: true as const,
+      mode: 'replaced_with_invite' as const,
       invite: {
         id: inviteId,
         fundId: params.fundId,
@@ -1309,43 +1395,40 @@ export function adminReplaceMemberInFund(params: {
         targetName: cleanName,
         targetEmail: cleanEmail,
         targetPhone: cleanPhone,
-        status: 'pending',
+        status: 'pending' as const,
         acceptedByUserId: null,
         acceptedByName: null,
         createdAt: now,
         acceptedAt: null,
       },
     };
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
+  });
 }
 
-const SETTING_PASSCODE_HASH = 'super_admin_passcode_hash';
-const SETTING_PASSCODE_SALT = 'super_admin_passcode_salt';
-
-function getSetting(key: string): string | null {
-  const row = db
-    .prepare('SELECT value FROM system_settings WHERE key = ?')
-    .get(key) as { value: string } | undefined;
+async function getSetting(key: string, tx?: DbExecutor): Promise<string | null> {
+  const row = tx
+    ? await tx.get<{ value: string }>('SELECT value FROM system_settings WHERE key = ?', key)
+    : await dbGet<{ value: string }>('SELECT value FROM system_settings WHERE key = ?', key);
   return row ? row.value : null;
 }
 
-export function getSuperAdminConfigState(): { configuredViaEnv: boolean; claimed: boolean } {
+export async function getSuperAdminConfigState(): Promise<{
+  configuredViaEnv: boolean;
+  claimed: boolean;
+}> {
   const envPasscode = (process.env.SUPER_ADMIN_PASSCODE || '').trim();
-  const hash = getSetting(SETTING_PASSCODE_HASH);
-  const salt = getSetting(SETTING_PASSCODE_SALT);
+  const hash = await getSetting(SETTING_PASSCODE_HASH);
+  const salt = await getSetting(SETTING_PASSCODE_SALT);
   return {
     configuredViaEnv: envPasscode.length > 0,
     claimed: Boolean(hash && salt),
   };
 }
 
-export function claimSuperAdminPasscode(
+export async function claimSuperAdminPasscode(
   passcode: string,
   actorLabel: string
-): { ok: true } | { ok: false; reason: 'ALREADY_CONFIGURED' | 'TOO_SHORT' } {
+): Promise<{ ok: true } | { ok: false; reason: 'ALREADY_CONFIGURED' | 'TOO_SHORT' }> {
   const cleanPasscode = passcode.trim();
   if (cleanPasscode.length < 8) {
     return { ok: false, reason: 'TOO_SHORT' };
@@ -1359,35 +1442,38 @@ export function claimSuperAdminPasscode(
   const now = new Date().toISOString();
   const { hash, salt } = hashPassword(cleanPasscode);
 
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    const existingHash = getSetting(SETTING_PASSCODE_HASH);
+  return withTransaction(async (tx) => {
+    const existingHash = await getSetting(SETTING_PASSCODE_HASH, tx);
     if (existingHash) {
-      db.exec('ROLLBACK');
-      return { ok: false, reason: 'ALREADY_CONFIGURED' };
+      return { ok: false as const, reason: 'ALREADY_CONFIGURED' as const };
     }
 
-    db.prepare(
-      'INSERT INTO system_settings (key, value, updated_at) VALUES (?, ?, ?)'
-    ).run(SETTING_PASSCODE_HASH, hash, now);
-    db.prepare(
-      'INSERT INTO system_settings (key, value, updated_at) VALUES (?, ?, ?)'
-    ).run(SETTING_PASSCODE_SALT, salt, now);
+    await tx.run(
+      'INSERT INTO system_settings (key, value, updated_at) VALUES (?, ?, ?)',
+      SETTING_PASSCODE_HASH,
+      hash,
+      now
+    );
+    await tx.run(
+      'INSERT INTO system_settings (key, value, updated_at) VALUES (?, ?, ?)',
+      SETTING_PASSCODE_SALT,
+      salt,
+      now
+    );
 
-    db.prepare(
+    await tx.run(
       `INSERT INTO admin_audit_logs (id, action, target_fund_id, target_fund_name, actor_label, reason, created_at)
-       VALUES (?, 'claim_passcode', 'platform', 'Platform Super Admin', ?, 'Initial first-run passcode claim', ?)`
-    ).run(`audit-${crypto.randomUUID()}`, actorLabel, now);
+       VALUES (?, 'claim_passcode', 'platform', 'Platform Super Admin', ?, 'Initial first-run passcode claim', ?)`,
+      `audit-${crypto.randomUUID()}`,
+      actorLabel,
+      now
+    );
 
-    db.exec('COMMIT');
-    return { ok: true };
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
+    return { ok: true as const };
+  });
 }
 
-export function verifySuperAdminPasscode(passcode: string): boolean {
+export async function verifySuperAdminPasscode(passcode: string): Promise<boolean> {
   const cleanPasscode = passcode.trim();
   if (!cleanPasscode) return false;
 
@@ -1398,121 +1484,129 @@ export function verifySuperAdminPasscode(passcode: string): boolean {
     return crypto.timingSafeEqual(a, b);
   }
 
-  const storedHash = getSetting(SETTING_PASSCODE_HASH);
-  const storedSalt = getSetting(SETTING_PASSCODE_SALT);
+  const storedHash = await getSetting(SETTING_PASSCODE_HASH);
+  const storedSalt = await getSetting(SETTING_PASSCODE_SALT);
   if (!storedHash || !storedSalt) return false;
   return verifyPassword(cleanPasscode, storedHash, storedSalt);
 }
 
-export function createSuperAdminSession(actorLabel: string): { rawToken: string; expiresAt: string } {
+export async function createSuperAdminSession(
+  actorLabel: string
+): Promise<{ rawToken: string; expiresAt: string }> {
   const rawToken = crypto.randomBytes(32).toString('base64url');
-  const tokenHash = hashSessionToken(rawToken);
+  const tokenHash = await hashSessionToken(rawToken);
   const now = new Date();
   const expiresAt = new Date(now.getTime() + 12 * 60 * 60 * 1000).toISOString();
 
-  db.prepare(
-    'INSERT INTO super_admin_sessions (token_hash, actor_label, expires_at, created_at) VALUES (?, ?, ?, ?)'
-  ).run(tokenHash, actorLabel, expiresAt, now.toISOString());
+  await dbRun(
+    'INSERT INTO super_admin_sessions (token_hash, actor_label, expires_at, created_at) VALUES (?, ?, ?, ?)',
+    tokenHash,
+    actorLabel,
+    expiresAt,
+    now.toISOString()
+  );
 
   return { rawToken, expiresAt };
 }
 
-export function getSuperAdminSession(rawToken: string): { actorLabel: string } | null {
+export async function getSuperAdminSession(
+  rawToken: string
+): Promise<{ actorLabel: string } | null> {
   if (!rawToken) return null;
-  const tokenHash = hashSessionToken(rawToken);
-  const row = db
-    .prepare(
-      'SELECT actor_label, expires_at FROM super_admin_sessions WHERE token_hash = ?'
-    )
-    .get(tokenHash) as { actor_label: string; expires_at: string } | undefined;
+  const tokenHash = await hashSessionToken(rawToken);
+  const row = await dbGet<{ actor_label: string; expires_at: string }>(
+    'SELECT actor_label, expires_at FROM super_admin_sessions WHERE token_hash = ?',
+    tokenHash
+  );
 
   if (!row) return null;
   if (new Date(row.expires_at).getTime() <= Date.now()) {
-    db.prepare('DELETE FROM super_admin_sessions WHERE token_hash = ?').run(tokenHash);
+    await dbRun('DELETE FROM super_admin_sessions WHERE token_hash = ?', tokenHash);
     return null;
   }
 
   return { actorLabel: row.actor_label };
 }
 
-export function deleteSuperAdminSession(rawToken: string): void {
+export async function deleteSuperAdminSession(rawToken: string): Promise<void> {
   if (!rawToken) return;
-  const tokenHash = hashSessionToken(rawToken);
-  db.prepare('DELETE FROM super_admin_sessions WHERE token_hash = ?').run(tokenHash);
+  const tokenHash = await hashSessionToken(rawToken);
+  await dbRun('DELETE FROM super_admin_sessions WHERE token_hash = ?', tokenHash);
 }
 
-export function listAllFundsForSuperAdmin(): AdminFundOverview[] {
-  const rows = db
-    .prepare(
-      `SELECT f.id, f.name, f.description, f.contribution_amount, f.period, f.start_date,
-              f.max_members, f.invite_code, f.admin_id, admin_u.name as admin_name,
-              admin_u.email as admin_email, f.current_cycle, f.current_period, f.status,
-              f.created_at, f.deleted_at,
-              (SELECT COUNT(*) FROM memberships mc WHERE mc.fund_id = f.id) as member_count,
-              (SELECT COUNT(*) FROM draws dr WHERE dr.fund_id = f.id) as draw_count,
-              (SELECT COUNT(*) FROM contributions ct
-               WHERE ct.fund_id = f.id
-                 AND ct.cycle_number = f.current_cycle
-                 AND ct.period_number = f.current_period
-                 AND ct.status = 'admin_verified') as verified_count
-       FROM funds f
-       JOIN users admin_u ON admin_u.id = f.admin_id
-       ORDER BY CASE WHEN f.deleted_at IS NULL THEN 0 ELSE 1 END, f.created_at DESC`
-    )
-    .all() as Array<{
+export async function getFundSummaryForSuperAdmin(
+  fundId: string
+): Promise<{ id: string; name: string; deleted_at: string | null } | null> {
+  const row = await dbGet<{ id: string; name: string; deleted_at: string | null }>(
+    'SELECT id, name, deleted_at FROM funds WHERE id = ?',
+    fundId
+  );
+  return row ?? null;
+}
+
+export async function listAllFundsForSuperAdmin(): Promise<AdminFundOverview[]> {
+  const rows = await dbAll<{
     id: string;
     name: string;
     description: string;
-    contribution_amount: number;
+    contribution_amount: number | string;
     period: FundPeriod;
     start_date: string;
-    max_members: number;
+    max_members: number | string;
     invite_code: string;
     admin_id: string;
     admin_name: string;
     admin_email: string;
-    current_cycle: number;
-    current_period: number;
+    current_cycle: number | string;
+    current_period: number | string;
     status: 'active' | 'completed';
     created_at: string;
     deleted_at: string | null;
-    member_count: number;
-    draw_count: number;
-    verified_count: number;
-  }>;
+    member_count: number | string;
+    draw_count: number | string;
+    verified_count: number | string;
+  }>(
+    `SELECT f.id, f.name, f.description, f.contribution_amount, f.period, f.start_date,
+            f.max_members, f.invite_code, f.admin_id, admin_u.name as admin_name,
+            admin_u.email as admin_email, f.current_cycle, f.current_period, f.status,
+            f.created_at, f.deleted_at,
+            (SELECT COUNT(*) FROM memberships mc WHERE mc.fund_id = f.id) as member_count,
+            (SELECT COUNT(*) FROM draws dr WHERE dr.fund_id = f.id) as draw_count,
+            (SELECT COUNT(*) FROM contributions ct
+             WHERE ct.fund_id = f.id
+               AND ct.cycle_number = f.current_cycle
+               AND ct.period_number = f.current_period
+               AND ct.status = 'admin_verified') as verified_count
+     FROM funds f
+     JOIN users admin_u ON admin_u.id = f.admin_id
+     ORDER BY CASE WHEN f.deleted_at IS NULL THEN 0 ELSE 1 END, f.created_at DESC`
+  );
 
   return rows.map((r) => ({
     id: r.id,
     name: r.name,
     description: r.description,
-    contributionAmount: r.contribution_amount,
+    contributionAmount: Number(r.contribution_amount),
     period: r.period,
     startDate: r.start_date,
-    maxMembers: r.max_members,
+    maxMembers: Number(r.max_members),
     inviteCode: r.invite_code,
     adminId: r.admin_id,
     adminName: r.admin_name,
     adminEmail: r.admin_email,
-    currentCycle: r.current_cycle,
-    currentPeriod: r.current_period,
+    currentCycle: Number(r.current_cycle),
+    currentPeriod: Number(r.current_period),
     status: r.status,
     createdAt: r.created_at,
     deletedAt: r.deleted_at,
-    memberCount: r.member_count,
-    drawCount: r.draw_count,
-    verifiedCount: r.verified_count,
+    memberCount: Number(r.member_count),
+    drawCount: Number(r.draw_count),
+    verifiedCount: Number(r.verified_count),
   }));
 }
 
-export function listAdminAuditLogs(limit = 50): AdminAuditLog[] {
-  const rows = db
-    .prepare(
-      `SELECT id, action, target_fund_id, target_fund_name, actor_label, reason, created_at
-       FROM admin_audit_logs
-       ORDER BY created_at DESC
-       LIMIT ?`
-    )
-    .all(limit) as Array<{
+export async function listAdminAuditLogs(limit = 50): Promise<AdminAuditLog[]> {
+  const rows = await dbAll<{
     id: string;
     action: AdminAuditLog['action'];
     target_fund_id: string;
@@ -1520,7 +1614,13 @@ export function listAdminAuditLogs(limit = 50): AdminAuditLog[] {
     actor_label: string;
     reason: string;
     created_at: string;
-  }>;
+  }>(
+    `SELECT id, action, target_fund_id, target_fund_name, actor_label, reason, created_at
+     FROM admin_audit_logs
+     ORDER BY created_at DESC
+     LIMIT ?`,
+    limit
+  );
 
   return rows.map((r) => ({
     id: r.id,
@@ -1533,99 +1633,90 @@ export function listAdminAuditLogs(limit = 50): AdminAuditLog[] {
   }));
 }
 
-export function softDeleteFundById(
+export async function softDeleteFundById(
   fundId: string,
   actorLabel: string,
   reason: string
-): boolean {
+): Promise<boolean> {
   const now = new Date().toISOString();
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    const fund = db
-      .prepare('SELECT id, name, deleted_at FROM funds WHERE id = ?')
-      .get(fundId) as { id: string; name: string; deleted_at: string | null } | undefined;
-
-    if (!fund) {
-      db.exec('ROLLBACK');
-      return false;
-    }
+  return withTransaction(async (tx) => {
+    const fund = await tx.get<{ id: string; name: string; deleted_at: string | null }>(
+      'SELECT id, name, deleted_at FROM funds WHERE id = ?',
+      fundId
+    );
+    if (!fund) return false;
 
     if (!fund.deleted_at) {
-      db.prepare('UPDATE funds SET deleted_at = ? WHERE id = ?').run(now, fundId);
-      db.prepare(
+      await tx.run('UPDATE funds SET deleted_at = ? WHERE id = ?', now, fundId);
+      await tx.run(
         `INSERT INTO admin_audit_logs (id, action, target_fund_id, target_fund_name, actor_label, reason, created_at)
-         VALUES (?, 'soft_delete', ?, ?, ?, ?, ?)`
-      ).run(`audit-${crypto.randomUUID()}`, fund.id, fund.name, actorLabel, reason.trim(), now);
+         VALUES (?, 'soft_delete', ?, ?, ?, ?, ?)`,
+        `audit-${crypto.randomUUID()}`,
+        fund.id,
+        fund.name,
+        actorLabel,
+        reason.trim(),
+        now
+      );
     }
-
-    db.exec('COMMIT');
     return true;
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
+  });
 }
 
-export function restoreFundById(
+export async function restoreFundById(
   fundId: string,
   actorLabel: string,
   reason: string
-): boolean {
+): Promise<boolean> {
   const now = new Date().toISOString();
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    const fund = db
-      .prepare('SELECT id, name, deleted_at FROM funds WHERE id = ?')
-      .get(fundId) as { id: string; name: string; deleted_at: string | null } | undefined;
-
-    if (!fund) {
-      db.exec('ROLLBACK');
-      return false;
-    }
+  return withTransaction(async (tx) => {
+    const fund = await tx.get<{ id: string; name: string; deleted_at: string | null }>(
+      'SELECT id, name, deleted_at FROM funds WHERE id = ?',
+      fundId
+    );
+    if (!fund) return false;
 
     if (fund.deleted_at) {
-      db.prepare('UPDATE funds SET deleted_at = NULL WHERE id = ?').run(fundId);
-      db.prepare(
+      await tx.run('UPDATE funds SET deleted_at = NULL WHERE id = ?', fundId);
+      await tx.run(
         `INSERT INTO admin_audit_logs (id, action, target_fund_id, target_fund_name, actor_label, reason, created_at)
-         VALUES (?, 'restore', ?, ?, ?, ?, ?)`
-      ).run(`audit-${crypto.randomUUID()}`, fund.id, fund.name, actorLabel, reason.trim(), now);
+         VALUES (?, 'restore', ?, ?, ?, ?, ?)`,
+        `audit-${crypto.randomUUID()}`,
+        fund.id,
+        fund.name,
+        actorLabel,
+        reason.trim(),
+        now
+      );
     }
-
-    db.exec('COMMIT');
     return true;
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
+  });
 }
 
-export function hardDeleteFundById(
+export async function hardDeleteFundById(
   fundId: string,
   actorLabel: string,
   reason: string
-): boolean {
+): Promise<boolean> {
   const now = new Date().toISOString();
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    const fund = db
-      .prepare('SELECT id, name FROM funds WHERE id = ?')
-      .get(fundId) as { id: string; name: string } | undefined;
+  return withTransaction(async (tx) => {
+    const fund = await tx.get<{ id: string; name: string }>(
+      'SELECT id, name FROM funds WHERE id = ?',
+      fundId
+    );
+    if (!fund) return false;
 
-    if (!fund) {
-      db.exec('ROLLBACK');
-      return false;
-    }
-
-    db.prepare('DELETE FROM funds WHERE id = ?').run(fundId);
-    db.prepare(
+    await tx.run('DELETE FROM funds WHERE id = ?', fundId);
+    await tx.run(
       `INSERT INTO admin_audit_logs (id, action, target_fund_id, target_fund_name, actor_label, reason, created_at)
-       VALUES (?, 'hard_delete', ?, ?, ?, ?, ?)`
-    ).run(`audit-${crypto.randomUUID()}`, fund.id, fund.name, actorLabel, reason.trim(), now);
-
-    db.exec('COMMIT');
+       VALUES (?, 'hard_delete', ?, ?, ?, ?, ?)`,
+      `audit-${crypto.randomUUID()}`,
+      fund.id,
+      fund.name,
+      actorLabel,
+      reason.trim(),
+      now
+    );
     return true;
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
+  });
 }
