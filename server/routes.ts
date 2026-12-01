@@ -17,8 +17,11 @@ import {
   ensureDbReady,
   findUserForLogin,
   findUserIdByEmail,
+  getCoParticipantUserIdsForUser,
   getFundDetailForUser,
+  getFundParticipantUserIds,
   getFundSummaryForSuperAdmin,
+  getLatestRealtimeSeq,
   getSuperAdminConfigState,
   getSuperAdminSession,
   getUserBySessionToken,
@@ -26,6 +29,7 @@ import {
   hashPassword,
   listAdminAuditLogs,
   listAllFundsForSuperAdmin,
+  listRealtimeEventsSince,
   listUserFunds,
   recordDrawForFund,
   redeemMemberInvite,
@@ -39,6 +43,7 @@ import {
   verifyPassword,
   verifySuperAdminPasscode,
 } from './db.ts';
+import { emitFundRealtimeEvent, registerSseClient } from './realtime.ts';
 import { DatabaseConfigError } from './dbClient.ts';
 import { generateAssistantReplyStream } from './ai.ts';
 import {
@@ -405,6 +410,14 @@ export function createApiRouter() {
         return;
       }
       res.json({ user: updatedUser });
+      const coParticipants = await getCoParticipantUserIdsForUser(req.user!.id);
+      await emitFundRealtimeEvent({
+        type: 'fund:updated',
+        fundId: '*',
+        kind: 'profile',
+        targetUserIds: coParticipants,
+        actorUserId: req.user!.id,
+      });
     })
   );
 
@@ -437,6 +450,63 @@ export function createApiRouter() {
       clearSessionCookie(res);
       clearSuperAdminCookie(res);
       res.json({ ok: true });
+    })
+  );
+
+  router.get(
+    '/events',
+    requireAuth,
+    asyncHandler<AuthedRequest>(async (req, res) => {
+      const userId = req.user!.id;
+      const mode = typeof req.query.mode === 'string' ? req.query.mode : '';
+      const lastEventHeader = req.get('Last-Event-ID');
+      const sinceRaw =
+        typeof req.query.since === 'string'
+          ? req.query.since
+          : typeof lastEventHeader === 'string'
+            ? lastEventHeader
+            : '';
+      const sinceSeq = sinceRaw ? Number(sinceRaw) : Number.NaN;
+
+      if (mode === 'catchup') {
+        const result = await listRealtimeEventsSince(
+          Number.isFinite(sinceSeq) ? sinceSeq : 0,
+          userId
+        );
+        res.json(result);
+        return;
+      }
+
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
+      res.flushHeaders?.();
+      res.write('retry: 2500\n\n');
+
+      if (Number.isFinite(sinceSeq)) {
+        const { latestSeq, events } = await listRealtimeEventsSince(sinceSeq, userId);
+        for (const evt of events) {
+          res.write(`id: ${evt.seq ?? evt.eventId}\nevent: fund_event\ndata: ${JSON.stringify(evt)}\n\n`);
+        }
+        res.write(`event: connected\ndata: ${JSON.stringify({ seq: latestSeq })}\n\n`);
+      } else {
+        const latestSeq = await getLatestRealtimeSeq();
+        res.write(`event: connected\ndata: ${JSON.stringify({ seq: latestSeq })}\n\n`);
+      }
+
+      const unregister = registerSseClient(userId, res);
+      const keepalive = setInterval(() => {
+        try {
+          res.write(': keepalive\n\n');
+        } catch {
+          // Ignore closed connection
+        }
+      }, 20000);
+
+      req.on('close', () => {
+        clearInterval(keepalive);
+        unregister();
+      });
     })
   );
 
@@ -514,6 +584,13 @@ export function createApiRouter() {
       });
 
       res.status(201).json({ fund });
+      await emitFundRealtimeEvent({
+        type: 'funds:changed',
+        fundId,
+        kind: 'fund_created',
+        targetUserIds: [userId],
+        actorUserId: userId,
+      });
     })
   );
 
@@ -543,6 +620,7 @@ export function createApiRouter() {
         return;
       }
 
+      const participantsBeforeDelete = await getFundParticipantUserIds(fundId);
       const actorLabel = `${req.user!.name} (${req.user!.email})`;
       const result = await deleteFundByOwner({
         fundId,
@@ -563,6 +641,13 @@ export function createApiRouter() {
       }
 
       res.json({ ok: true });
+      await emitFundRealtimeEvent({
+        type: 'fund:deleted',
+        fundId,
+        kind: 'fund_deleted',
+        targetUserIds: participantsBeforeDelete,
+        actorUserId: req.user!.id,
+      });
     })
   );
 
@@ -604,6 +689,14 @@ export function createApiRouter() {
 
       const fund = await getFundDetailForUser(result.fundId, req.user!.id, 'member');
       res.status(201).json({ fund });
+      const participants = await getFundParticipantUserIds(result.fundId);
+      await emitFundRealtimeEvent({
+        type: 'fund:updated',
+        fundId: result.fundId,
+        kind: 'member',
+        targetUserIds: participants,
+        actorUserId: req.user!.id,
+      });
     })
   );
 
@@ -643,6 +736,14 @@ export function createApiRouter() {
 
       const fund = await getFundDetailForUser(fundId, req.user!.id, 'admin');
       res.status(201).json({ invite: result.invite, fund });
+      const participants = await getFundParticipantUserIds(fundId);
+      await emitFundRealtimeEvent({
+        type: 'fund:updated',
+        fundId,
+        kind: 'invite',
+        targetUserIds: participants,
+        actorUserId: req.user!.id,
+      });
     })
   );
 
@@ -666,6 +767,14 @@ export function createApiRouter() {
 
       const fund = await getFundDetailForUser(fundId, req.user!.id, 'admin');
       res.json({ fund });
+      const participants = await getFundParticipantUserIds(fundId);
+      await emitFundRealtimeEvent({
+        type: 'fund:updated',
+        fundId,
+        kind: 'invite',
+        targetUserIds: participants,
+        actorUserId: req.user!.id,
+      });
     })
   );
 
@@ -703,9 +812,17 @@ export function createApiRouter() {
       const fund = await getFundDetailForUser(fundId, req.user!.id, 'admin');
       if (result.mode === 'added_directly') {
         res.status(201).json({ mode: result.mode, inviteCode: result.inviteCode, fund });
-        return;
+      } else {
+        res.status(201).json({ mode: result.mode, invite: result.invite, fund });
       }
-      res.status(201).json({ mode: result.mode, invite: result.invite, fund });
+      const participants = await getFundParticipantUserIds(fundId);
+      await emitFundRealtimeEvent({
+        type: 'fund:updated',
+        fundId,
+        kind: result.mode === 'added_directly' ? 'member' : 'invite',
+        targetUserIds: participants,
+        actorUserId: req.user!.id,
+      });
     })
   );
 
@@ -716,6 +833,7 @@ export function createApiRouter() {
     asyncHandler<AuthedRequest>(async (req, res) => {
       const fundId = String(req.params.id || '');
       const memberUserId = String(req.params.memberUserId || '');
+      const participantsBeforeRemoval = await getFundParticipantUserIds(fundId);
       const result = await adminRemoveMemberFromFund({
         fundId,
         adminUserId: req.user!.id,
@@ -736,6 +854,13 @@ export function createApiRouter() {
 
       const fund = await getFundDetailForUser(fundId, req.user!.id, 'admin');
       res.json({ fund });
+      await emitFundRealtimeEvent({
+        type: 'fund:updated',
+        fundId,
+        kind: 'member',
+        targetUserIds: [...participantsBeforeRemoval, memberUserId],
+        actorUserId: req.user!.id,
+      });
     })
   );
 
@@ -746,6 +871,7 @@ export function createApiRouter() {
     asyncHandler<AuthedRequest>(async (req, res) => {
       const fundId = String(req.params.id || '');
       const oldMemberUserId = String(req.params.memberUserId || '');
+      const participantsBeforeReplace = await getFundParticipantUserIds(fundId);
       const { newName, newEmail, newPhone, transferCurrentPayment } = req.body ?? {};
       const result = await adminReplaceMemberInFund({
         fundId,
@@ -777,9 +903,21 @@ export function createApiRouter() {
       const fund = await getFundDetailForUser(fundId, req.user!.id, 'admin');
       if (result.mode === 'replaced_directly') {
         res.json({ mode: result.mode, inviteCode: result.inviteCode, fund });
-        return;
+      } else {
+        res.json({ mode: result.mode, invite: result.invite, fund });
       }
-      res.json({ mode: result.mode, invite: result.invite, fund });
+      const participantsAfterReplace = await getFundParticipantUserIds(fundId);
+      await emitFundRealtimeEvent({
+        type: 'fund:updated',
+        fundId,
+        kind: 'member',
+        targetUserIds: [
+          ...participantsBeforeReplace,
+          ...participantsAfterReplace,
+          oldMemberUserId,
+        ],
+        actorUserId: req.user!.id,
+      });
     })
   );
 
@@ -806,6 +944,14 @@ export function createApiRouter() {
 
       const updated = await getFundDetailForUser(fundId, userId, req.user!.activeRole);
       res.json({ fund: updated });
+      const participants = await getFundParticipantUserIds(fundId);
+      await emitFundRealtimeEvent({
+        type: 'fund:updated',
+        fundId,
+        kind: 'contribution',
+        targetUserIds: participants,
+        actorUserId: userId,
+      });
     })
   );
 
@@ -852,6 +998,14 @@ export function createApiRouter() {
 
       const updated = await getFundDetailForUser(fundId, adminUserId, 'admin');
       res.json({ fund: updated });
+      const participants = await getFundParticipantUserIds(fundId);
+      await emitFundRealtimeEvent({
+        type: 'fund:updated',
+        fundId,
+        kind: 'verify',
+        targetUserIds: participants,
+        actorUserId: adminUserId,
+      });
     })
   );
 
@@ -936,6 +1090,15 @@ export function createApiRouter() {
         fund: updated,
         draw: recordedDraw,
         cycleCompleted: drawResult.cycleCompleted,
+      });
+      const participants = await getFundParticipantUserIds(fundId);
+      await emitFundRealtimeEvent({
+        type: 'fund:updated',
+        fundId,
+        kind: 'draw',
+        drawId,
+        targetUserIds: participants,
+        actorUserId: adminUserId,
       });
     })
   );
@@ -1147,6 +1310,7 @@ export function createApiRouter() {
         return;
       }
 
+      const participantsBeforeDelete = await getFundParticipantUserIds(fundId);
       const actorLabel = req.superAdminActor || 'Platform Super Admin';
       const ok =
         cleanMode === 'hard'
@@ -1162,6 +1326,13 @@ export function createApiRouter() {
         ok: true,
         funds: await listAllFundsForSuperAdmin(),
         auditLogs: await listAdminAuditLogs(50),
+      });
+      await emitFundRealtimeEvent({
+        type: 'fund:deleted',
+        fundId,
+        kind: 'fund_deleted',
+        targetUserIds: participantsBeforeDelete,
+        actorUserId: req.user?.id,
       });
     })
   );
@@ -1186,6 +1357,14 @@ export function createApiRouter() {
         ok: true,
         funds: await listAllFundsForSuperAdmin(),
         auditLogs: await listAdminAuditLogs(50),
+      });
+      const participantsAfterRestore = await getFundParticipantUserIds(fundId);
+      await emitFundRealtimeEvent({
+        type: 'funds:changed',
+        fundId,
+        kind: 'fund_restored',
+        targetUserIds: participantsAfterRestore,
+        actorUserId: req.user?.id,
       });
     })
   );

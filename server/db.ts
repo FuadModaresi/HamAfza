@@ -28,6 +28,11 @@ import type {
   ThemePresetId,
   UserProfile,
 } from '../src/shared/types.ts';
+import type {
+  RealtimeEventKind,
+  RealtimeEventMessage,
+  RealtimeEventType,
+} from '../src/shared/realtimeEvents.ts';
 
 export { ensureDbReady };
 
@@ -1760,4 +1765,142 @@ export async function deleteFundByOwner(params: {
 
     return { ok: true as const, fundName: fund.name };
   });
+}
+
+export async function getFundParticipantUserIds(fundId: string): Promise<string[]> {
+  if (!fundId) return [];
+  const fundRow = await dbGet<{ admin_id: string }>(
+    'SELECT admin_id FROM funds WHERE id = ? AND deleted_at IS NULL',
+    fundId
+  );
+  const memberRows = await dbAll<{ user_id: string }>(
+    'SELECT user_id FROM memberships WHERE fund_id = ?',
+    fundId
+  );
+  const set = new Set<string>();
+  if (fundRow?.admin_id) set.add(fundRow.admin_id);
+  for (const row of memberRows) {
+    if (row.user_id) set.add(row.user_id);
+  }
+  return Array.from(set);
+}
+
+export async function getCoParticipantUserIdsForUser(userId: string): Promise<string[]> {
+  if (!userId) return [];
+  const rows = await dbAll<{ participant_id: string }>(
+    `SELECT DISTINCT m2.user_id AS participant_id
+     FROM memberships m1
+     JOIN memberships m2 ON m2.fund_id = m1.fund_id
+     JOIN funds f ON f.id = m1.fund_id
+     WHERE m1.user_id = ? AND f.deleted_at IS NULL
+     UNION
+     SELECT DISTINCT f.admin_id AS participant_id
+     FROM memberships m1
+     JOIN funds f ON f.id = m1.fund_id
+     WHERE m1.user_id = ? AND f.deleted_at IS NULL`,
+    userId,
+    userId
+  );
+  const set = new Set<string>([userId]);
+  for (const row of rows) {
+    if (row.participant_id) set.add(row.participant_id);
+  }
+  return Array.from(set);
+}
+
+export async function insertRealtimeEvent(params: {
+  eventId: string;
+  type: RealtimeEventType;
+  fundId: string;
+  kind: RealtimeEventKind;
+  drawId?: string;
+  targetUserIds: string[];
+  actorUserId?: string;
+  createdAt: string;
+}): Promise<number> {
+  const uniqueTargets = Array.from(new Set(params.targetUserIds.filter(Boolean)));
+  await dbRun(
+    `INSERT INTO realtime_events
+     (event_id, event_type, fund_id, kind, draw_id, target_user_ids_json, actor_user_id, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    params.eventId,
+    params.type,
+    params.fundId,
+    params.kind,
+    params.drawId ?? null,
+    JSON.stringify(uniqueTargets),
+    params.actorUserId ?? null,
+    params.createdAt
+  );
+
+  const row = await dbGet<{ seq: number | string }>(
+    'SELECT seq FROM realtime_events WHERE event_id = ?',
+    params.eventId
+  );
+
+  // Prune events older than 10 minutes to keep the event table compact
+  const cutoffIso = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+  await dbRun('DELETE FROM realtime_events WHERE created_at < ?', cutoffIso).catch(() => {});
+
+  return Number(row?.seq ?? 0);
+}
+
+export async function getLatestRealtimeSeq(): Promise<number> {
+  const row = await dbGet<{ max_seq: number | string | null }>(
+    'SELECT COALESCE(MAX(seq), 0) AS max_seq FROM realtime_events'
+  );
+  return Number(row?.max_seq ?? 0);
+}
+
+export async function listRealtimeEventsSince(
+  sinceSeq: number,
+  userId: string
+): Promise<{ latestSeq: number; events: RealtimeEventMessage[] }> {
+  const safeSince = Number.isFinite(sinceSeq) && sinceSeq >= 0 ? Math.floor(sinceSeq) : 0;
+  const rows = await dbAll<{
+    seq: number | string;
+    event_id: string;
+    event_type: string;
+    fund_id: string;
+    kind: string;
+    draw_id: string | null;
+    target_user_ids_json: string;
+    actor_user_id: string | null;
+    created_at: string;
+  }>(
+    `SELECT seq, event_id, event_type, fund_id, kind, draw_id, target_user_ids_json, actor_user_id, created_at
+     FROM realtime_events
+     WHERE seq > ?
+     ORDER BY seq ASC
+     LIMIT 100`,
+    safeSince
+  );
+
+  const latestSeq =
+    rows.length > 0 ? Number(rows[rows.length - 1].seq) : await getLatestRealtimeSeq();
+
+  const events: RealtimeEventMessage[] = [];
+  for (const row of rows) {
+    let targets: string[] = [];
+    try {
+      const parsed = JSON.parse(row.target_user_ids_json);
+      if (Array.isArray(parsed)) targets = parsed.map(String);
+    } catch {
+      targets = [];
+    }
+    if (!targets.includes(userId)) continue;
+
+    events.push({
+      seq: Number(row.seq),
+      eventId: row.event_id,
+      type: row.event_type as RealtimeEventType,
+      fundId: row.fund_id,
+      kind: row.kind as RealtimeEventKind,
+      drawId: row.draw_id ?? undefined,
+      actorUserId: row.actor_user_id ?? undefined,
+      timestamp: row.created_at,
+    });
+  }
+
+  return { latestSeq, events };
 }

@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
+  Bell,
   Globe,
   LogOut,
   Pencil,
@@ -11,9 +12,15 @@ import {
   Trash2,
   Users,
   Wallet,
+  X,
 } from 'lucide-react';
 import { api } from './lib/api';
+import { connectRealtimeClient } from './lib/realtime';
 import { getCopy } from './shared/i18n';
+import {
+  findDrawForRealtimeNotification,
+  type RealtimeEventMessage,
+} from './shared/realtimeEvents';
 import {
   canAdminDeleteFund,
   formatCurrency,
@@ -76,6 +83,22 @@ export default function App() {
   const [deleteFundTarget, setDeleteFundTarget] = useState<{ id: string; name: string } | null>(null);
   const [pendingInviteCode, setPendingInviteCode] = useState('');
   const [lastDrawResult, setLastDrawResult] = useState<DrawRecord | null>(null);
+  const [liveNotice, setLiveNotice] = useState<{
+    id: string;
+    text: string;
+    isDraw?: boolean;
+  } | null>(null);
+
+  const userRef = useRef(user);
+  const selectedFundIdRef = useRef(selectedFundId);
+  const selectedFundRef = useRef(selectedFund);
+  const langRef = useRef(lang);
+  const liveNoticeTimerRef = useRef<number | null>(null);
+
+  userRef.current = user;
+  selectedFundIdRef.current = selectedFundId;
+  selectedFundRef.current = selectedFund;
+  langRef.current = lang;
 
   const canAccessSuperAdmin = isSuperAdminEmail(user?.email);
 
@@ -162,6 +185,113 @@ export default function App() {
       setJoinOpen(true);
     }
   }, [user, pendingInviteCode]);
+
+  const showLiveNotice = useCallback((event: RealtimeEventMessage) => {
+    const activeUser = userRef.current;
+    if (!activeUser || event.actorUserId === activeUser.id) return;
+
+    const currentCopy = getCopy(langRef.current).liveUpdates;
+    let text: string = currentCopy.fundsChanged;
+    if (event.type === 'fund:deleted') {
+      text = currentCopy.fundDeleted;
+    } else if (event.kind === 'draw') {
+      text = currentCopy.draw;
+    } else if (event.kind === 'verify') {
+      text = currentCopy.verify;
+    } else if (event.kind === 'contribution') {
+      text = currentCopy.contribution;
+    } else if (event.kind === 'member') {
+      text = currentCopy.member;
+    } else if (event.kind === 'invite') {
+      text = currentCopy.invite;
+    } else if (event.kind === 'profile') {
+      text = currentCopy.profile;
+    }
+
+    if (liveNoticeTimerRef.current !== null) {
+      window.clearTimeout(liveNoticeTimerRef.current);
+    }
+    setLiveNotice({
+      id: event.eventId,
+      text,
+      isDraw: event.kind === 'draw',
+    });
+    liveNoticeTimerRef.current = window.setTimeout(() => {
+      setLiveNotice(null);
+      liveNoticeTimerRef.current = null;
+    }, 5500);
+  }, []);
+
+  const syncFromRealtime = useCallback(
+    async (event?: RealtimeEventMessage) => {
+      const activeUser = userRef.current;
+      if (!activeUser?.activeRole) return;
+      try {
+        const listRes = await api.listFunds();
+        setFunds(listRes.funds);
+
+        const currentSelectedId = selectedFundIdRef.current;
+        const stillExists = currentSelectedId
+          ? listRes.funds.some((f) => f.id === currentSelectedId)
+          : false;
+        const targetFundId = stillExists ? currentSelectedId : listRes.funds[0]?.id ?? null;
+
+        if (targetFundId !== currentSelectedId) {
+          setSelectedFundId(targetFundId);
+        }
+
+        if (!targetFundId) {
+          setSelectedFund(null);
+          setLastDrawResult(null);
+          return;
+        }
+
+        const shouldReloadDetail =
+          !event || event.fundId === targetFundId || event.fundId === '*' || !stillExists;
+
+        if (shouldReloadDetail) {
+          const prevDraws =
+            selectedFundRef.current?.id === targetFundId ? selectedFundRef.current.draws : [];
+          const detailRes = await api.getFund(targetFundId);
+          setSelectedFund(detailRes.fund);
+
+          if (event?.kind === 'draw' && event.fundId === targetFundId) {
+            const newDraw = findDrawForRealtimeNotification(
+              prevDraws,
+              detailRes.fund.draws,
+              event.drawId
+            );
+            if (newDraw) {
+              setLastDrawResult(newDraw);
+            }
+          }
+        }
+      } catch {
+        // Ignore transient sync errors
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (!user?.id || !user.activeRole) return;
+    const disconnect = connectRealtimeClient({
+      onEvent: (event) => {
+        showLiveNotice(event);
+        void syncFromRealtime(event);
+      },
+      onSyncNeeded: () => {
+        void syncFromRealtime();
+      },
+    });
+    return () => {
+      disconnect();
+      if (liveNoticeTimerRef.current !== null) {
+        window.clearTimeout(liveNoticeTimerRef.current);
+        liveNoticeTimerRef.current = null;
+      }
+    };
+  }, [user?.id, user?.activeRole, showLiveNotice, syncFromRealtime]);
 
   const handleSelectFund = async (fundId: string) => {
     if (fundId === selectedFundId && selectedFund) return;
@@ -782,6 +912,31 @@ export default function App() {
                 </div>
               )}
             </div>
+
+            {liveNotice && (
+              <div
+                role="status"
+                aria-live="polite"
+                className={`rounded-2xl border px-4 py-3 text-xs font-medium flex items-center justify-between gap-3 transition-all ${
+                  liveNotice.isDraw
+                    ? 'border-[var(--theme-primary)] bg-[var(--theme-primary)]/12 text-[var(--theme-primary)]'
+                    : 'border-[var(--theme-accent)]/40 bg-[var(--theme-accent)]/10 text-[var(--theme-ink)]'
+                }`}
+              >
+                <span className="inline-flex items-center gap-2 min-w-0">
+                  <Bell className="w-4 h-4 shrink-0 text-[var(--theme-primary)]" aria-hidden="true" />
+                  <span className="truncate">{liveNotice.text}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setLiveNotice(null)}
+                  aria-label={t.actions.close}
+                  className="p-1 rounded-lg hover:bg-[var(--theme-surface-alt)] shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            )}
 
             {actionError && (
               <div

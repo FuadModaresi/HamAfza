@@ -351,6 +351,16 @@ export const copy = {
       confirmPlaceholder: 'نام صندوق را عیناً بنویسید',
       confirmBtn: 'تأیید و حذف دائمی صندوق',
     },
+    liveUpdates: {
+      contribution: 'وضعیت واریز یکی از اعضا به‌روزرسانی شد.',
+      verify: 'تأیید واریزهای دوره به‌صورت آنی ثبت شد.',
+      draw: 'نتیجه قرعه‌کشی جدید اعلام شد!',
+      member: 'فهرست اعضای صندوق به‌روزرسانی شد.',
+      invite: 'دعوت‌نامه‌های صندوق به‌روزرسانی شد.',
+      profile: 'اطلاعات پروفایل عضو به‌روزرسانی شد.',
+      fundDeleted: 'صندوق انتخاب‌شده حذف یا بایگانی شد.',
+      fundsChanged: 'فهرست صندوق‌های شما به‌روزرسانی شد.',
+    },
   },
   en: {
     brand: 'Ham Afza',
@@ -700,6 +710,16 @@ export const copy = {
       confirmLabel: 'Type the exact fund name below to confirm:',
       confirmPlaceholder: 'Enter exact fund name',
       confirmBtn: 'Permanently Delete Fund',
+    },
+    liveUpdates: {
+      contribution: 'A member updated their contribution status.',
+      verify: 'Contribution verification was updated live.',
+      draw: 'A new lottery winner has been drawn!',
+      member: 'Fund membership list was updated.',
+      invite: 'Fund invitations were updated.',
+      profile: 'A member profile was updated.',
+      fundDeleted: 'This fund was deleted or archived.',
+      fundsChanged: 'Your fund list was updated.',
     },
   },
 } as const;

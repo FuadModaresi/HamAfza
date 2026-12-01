@@ -114,8 +114,21 @@ CREATE TABLE IF NOT EXISTS admin_audit_logs (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS realtime_events (
+  seq BIGSERIAL PRIMARY KEY,
+  event_id TEXT NOT NULL UNIQUE,
+  event_type TEXT NOT NULL,
+  fund_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  draw_id TEXT DEFAULT NULL,
+  target_user_ids_json TEXT NOT NULL,
+  actor_user_id TEXT DEFAULT NULL,
+  created_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_memberships_user_id ON memberships(user_id);
 CREATE INDEX IF NOT EXISTS idx_member_invites_fund_id ON member_invites(fund_id);
 CREATE INDEX IF NOT EXISTS idx_contributions_fund_cycle_period ON contributions(fund_id, cycle_number, period_number);
 CREATE INDEX IF NOT EXISTS idx_draws_fund_id ON draws(fund_id);
+CREATE INDEX IF NOT EXISTS idx_realtime_events_created_at ON realtime_events(created_at);

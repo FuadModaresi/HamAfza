@@ -1,9 +1,11 @@
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import dotenv from 'dotenv';
 import express from 'express';
 import { createServer as createViteServer } from 'vite';
 import { createApiRouter } from './server/routes.ts';
+import { attachRealtimeWebSocketServer } from './server/realtime.ts';
 
 dotenv.config();
 
@@ -31,7 +33,10 @@ async function startServer() {
   }
 
   const port = Number(process.env.PORT || 3000);
-  app.listen(port, '0.0.0.0', () => {
+  const httpServer = http.createServer(app);
+  attachRealtimeWebSocketServer(httpServer);
+
+  httpServer.listen(port, '0.0.0.0', () => {
     console.log(`Ham Afza server running on http://localhost:${port}`);
   });
 }

@@ -139,6 +139,17 @@ const POSTGRES_SCHEMA_STATEMENTS = [
     reason TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS realtime_events (
+    seq BIGSERIAL PRIMARY KEY,
+    event_id TEXT NOT NULL UNIQUE,
+    event_type TEXT NOT NULL,
+    fund_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    draw_id TEXT DEFAULT NULL,
+    target_user_ids_json TEXT NOT NULL,
+    actor_user_id TEXT DEFAULT NULL,
+    created_at TEXT NOT NULL
+  )`,
   `ALTER TABLE funds ADD COLUMN IF NOT EXISTS deleted_at TEXT DEFAULT NULL`,
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS theme TEXT NOT NULL DEFAULT 'obsidian'`,
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS bio TEXT NOT NULL DEFAULT ''`,
@@ -150,6 +161,7 @@ const POSTGRES_SCHEMA_STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS idx_member_invites_fund_id ON member_invites(fund_id)`,
   `CREATE INDEX IF NOT EXISTS idx_contributions_fund_cycle_period ON contributions(fund_id, cycle_number, period_number)`,
   `CREATE INDEX IF NOT EXISTS idx_draws_fund_id ON draws(fund_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_realtime_events_created_at ON realtime_events(created_at)`,
 ];
 
 let pgPool: pg.Pool | null = null;
@@ -405,6 +417,20 @@ async function initSqlite(): Promise<void> {
       reason TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS realtime_events (
+      seq INTEGER PRIMARY KEY AUTOINCREMENT,
+      event_id TEXT NOT NULL UNIQUE,
+      event_type TEXT NOT NULL,
+      fund_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      draw_id TEXT DEFAULT NULL,
+      target_user_ids_json TEXT NOT NULL,
+      actor_user_id TEXT DEFAULT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_realtime_events_created_at ON realtime_events(created_at);
   `);
 
   const fundColumns = db.prepare('PRAGMA table_info(funds)').all() as Array<{ name: string }>;
@@ -484,6 +510,10 @@ export async function ensureDbReady(): Promise<void> {
 
 export function isPostgresMode(): boolean {
   return activeBackend === 'postgres';
+}
+
+export function getPgPool(): pg.Pool | null {
+  return pgPool;
 }
 
 export async function dbGet<T = Record<string, unknown>>(
