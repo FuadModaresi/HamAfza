@@ -47,6 +47,7 @@ import { OverviewSection } from './components/OverviewSection';
 import { MembersPaymentsSection } from './components/MembersPaymentsSection';
 import { LotterySection } from './components/LotterySection';
 import { LuckySpinSection } from './components/LuckySpinSection';
+import { AppPortfolioSection } from './components/AppPortfolioSection';
 // Assistant section is temporarily hidden from the UI (component and backend /api/ai/chat remain preserved for future re-enable).
 // import { AiAssistantSection } from './components/AiAssistantSection';
 import { CreateFundModal, DeleteFundModal, JoinFundModal } from './components/FundModals';
@@ -959,7 +960,17 @@ export default function App() {
               <AiAssistantSection lang={lang} fund={selectedFund} />
             ) : loadingFund ? (
             */}
-            {loadingFund ? (
+            {activeTab === 'guide' ? (
+              <AppPortfolioSection
+                lang={lang}
+                variant="workspace"
+                activeRole={activeRole}
+                onPrimaryAction={() =>
+                  activeRole === 'admin' ? setCreateOpen(true) : setJoinOpen(true)
+                }
+                onSecondaryAction={() => setActiveTab('overview')}
+              />
+            ) : loadingFund ? (
               <div className="glass-panel rounded-2xl p-8 text-center text-sm text-[var(--theme-ink-muted)]">
                 {t.auth.loading}
               </div>

@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { ArrowLeft, ArrowRight, Globe, ShieldCheck, Ticket, Users } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, Globe, ShieldCheck, Ticket, Users } from 'lucide-react';
 import { api } from '../lib/api';
 import { getCopy } from '../shared/i18n';
+import { getPortfolioCopy } from '../shared/portfolioData';
 import type { Language, UserProfile } from '../shared/types';
+import { AppPortfolioSection } from './AppPortfolioSection';
 import { BrandLogo } from './BrandLogo';
 import { HeroFunds3dSvg } from './HeroFunds3dSvg';
 
@@ -20,6 +22,7 @@ export function AuthView({
   onAuthenticated,
 }: AuthViewProps) {
   const t = getCopy(lang);
+  const portfolioCopy = getPortfolioCopy(lang);
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -45,25 +48,46 @@ export function AuthView({
     }
   };
 
+  const scrollToPortfolio = () => {
+    document.getElementById('hamafza-portfolio')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const scrollToAuth = () => {
+    document.getElementById('auth-form-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    window.setTimeout(() => {
+      document.getElementById('auth-email')?.focus();
+    }, 350);
+  };
+
   const ArrowIcon = lang === 'fa' ? ArrowLeft : ArrowRight;
 
   return (
     <div className="min-h-screen glass-app-bg text-[var(--theme-ink)] flex flex-col">
-      <header className="w-full max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-        <div className="flex items-center gap-3">
+      <header className="w-full max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3 shrink-0">
           <BrandLogo lang={lang} animated3d />
         </div>
-        <button
-          type="button"
-          onClick={onToggleLang}
-          className="inline-flex items-center gap-2 min-h-[44px] px-3.5 rounded-xl glass-panel-soft text-sm font-medium text-[var(--theme-ink)] hover:bg-[var(--theme-surface-alt)] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[var(--theme-primary)]"
-        >
-          <Globe className="w-4 h-4 text-[var(--theme-primary)]" aria-hidden="true" />
-          <span>{lang === 'fa' ? t.actions.switchToEn : t.actions.switchToFa}</span>
-        </button>
+        <div className="flex items-center gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={scrollToPortfolio}
+            className="inline-flex items-center gap-1.5 min-h-[44px] px-3 text-xs sm:text-sm font-medium text-[var(--theme-ink-secondary)] hover:text-[var(--theme-primary)] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[var(--theme-primary)]"
+          >
+            <BookOpen className="w-4 h-4 text-[var(--theme-primary)] shrink-0" aria-hidden="true" />
+            <span>{portfolioCopy.navLabel}</span>
+          </button>
+          <button
+            type="button"
+            onClick={onToggleLang}
+            className="inline-flex items-center gap-2 min-h-[44px] px-3.5 rounded-xl glass-panel-soft text-sm font-medium text-[var(--theme-ink)] hover:bg-[var(--theme-surface-alt)] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[var(--theme-primary)]"
+          >
+            <Globe className="w-4 h-4 text-[var(--theme-primary)]" aria-hidden="true" />
+            <span>{lang === 'fa' ? t.actions.switchToEn : t.actions.switchToFa}</span>
+          </button>
+        </div>
       </header>
 
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10 flex items-center">
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-12">
         <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:items-stretch">
           {/* Editorial Hero Panel */}
           <section className="lg:col-span-6 glass-panel rounded-3xl overflow-hidden flex flex-col justify-between">
@@ -97,7 +121,10 @@ export function AuthView({
           </section>
 
           {/* Clean Sign In & Registration */}
-          <section className="lg:col-span-6 glass-panel rounded-3xl p-6 sm:p-8 flex flex-col justify-between gap-6">
+          <section
+            id="auth-form-panel"
+            className="lg:col-span-6 glass-panel rounded-3xl p-6 sm:p-8 flex flex-col justify-between gap-6"
+          >
             <div className="space-y-5">
               {pendingInviteCode && (
                 <div className="rounded-2xl border border-[var(--theme-primary)]/30 bg-[var(--theme-primary)]/8 px-4 py-3 flex items-center gap-2.5 text-xs font-medium text-[var(--theme-primary)]">
@@ -240,6 +267,12 @@ export function AuthView({
             </div>
           </section>
         </div>
+
+        <AppPortfolioSection
+          lang={lang}
+          variant="landing"
+          onPrimaryAction={scrollToAuth}
+        />
       </main>
     </div>
   );

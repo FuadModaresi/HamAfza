@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { Globe, LogOut, Pencil, Shield, Ticket, Users } from 'lucide-react';
+import { BookOpen, Globe, LogOut, Pencil, Shield, Ticket, Users } from 'lucide-react';
 import { getCopy } from '../shared/i18n';
+import { getPortfolioCopy } from '../shared/portfolioData';
 import type { AppRole, Language, UserProfile } from '../shared/types';
+import { AppPortfolioSection } from './AppPortfolioSection';
 import { BrandLogo } from './BrandLogo';
 import { UserAvatar } from './UserAvatar';
 
@@ -26,7 +28,9 @@ export function RoleSelectView({
 }: RoleSelectViewProps) {
   const t = getCopy(lang);
   const rs = t.roleSelect;
+  const portfolioCopy = getPortfolioCopy(lang);
   const [busyRole, setBusyRole] = useState<AppRole | null>(null);
+  const [showGuide, setShowGuide] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handlePick = async (role: AppRole) => {
@@ -47,6 +51,20 @@ export function RoleSelectView({
         <BrandLogo lang={lang} animated3d />
 
         <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            aria-expanded={showGuide}
+            onClick={() => setShowGuide((prev) => !prev)}
+            className={`inline-flex items-center gap-2 min-h-[40px] px-3 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap ${
+              showGuide
+                ? 'border-[var(--theme-primary)] bg-[var(--theme-primary)]/12 text-[var(--theme-primary)]'
+                : 'glass-panel-soft border-transparent text-[var(--theme-ink)] hover:bg-[var(--theme-surface-alt)]'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5 text-[var(--theme-primary)]" aria-hidden="true" />
+            <span className="hidden sm:inline">{portfolioCopy.navLabel}</span>
+          </button>
+
           <button
             type="button"
             onClick={onOpenProfile}
@@ -161,6 +179,16 @@ export function RoleSelectView({
               </button>
             </section>
           </div>
+
+          {showGuide && (
+            <div className="pt-4">
+              <AppPortfolioSection
+                lang={lang}
+                variant="landing"
+                onPrimaryAction={() => setShowGuide(false)}
+              />
+            </div>
+          )}
         </div>
       </main>
     </div>

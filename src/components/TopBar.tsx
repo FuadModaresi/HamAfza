@@ -1,11 +1,12 @@
 import React from 'react';
 import { Plus, Ticket } from 'lucide-react';
 import { getCopy } from '../shared/i18n';
+import { getPortfolioCopy } from '../shared/portfolioData';
 import type { AppRole, Language } from '../shared/types';
 import { BrandLogo } from './BrandLogo';
 
 // Note: 'assistant' tab is temporarily removed from ActiveTab; re-add '| "assistant"' when restoring AiAssistantSection.
-export type ActiveTab = 'overview' | 'payments' | 'lottery' | 'spin';
+export type ActiveTab = 'overview' | 'payments' | 'lottery' | 'spin' | 'guide';
 
 interface TopBarProps {
   lang: Language;
@@ -25,12 +26,14 @@ export function TopBar({
   onJoinFund,
 }: TopBarProps) {
   const t = getCopy(lang);
+  const portfolioCopy = getPortfolioCopy(lang);
 
   const navItems: Array<{ id: ActiveTab; label: string }> = [
     { id: 'overview', label: t.nav.overview },
     { id: 'payments', label: t.nav.payments },
     { id: 'lottery', label: t.nav.lottery },
     { id: 'spin', label: t.nav.spin },
+    { id: 'guide', label: portfolioCopy.navLabel },
     // Temporarily removed Assistant section from primary navigation (keep AiAssistantSection & /api/ai/chat intact for future re-enable).
     // { id: 'assistant', label: t.nav.assistant },
   ];
