@@ -13,20 +13,61 @@ import type {
   UserProfile,
 } from '../shared/types';
 
-async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
+function isEmbeddedIframe(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+interface RequestOptions extends RequestInit {
+  timeoutMs?: number;
+}
+
+async function request<T>(url: string, options: RequestOptions = {}): Promise<T> {
+  const { timeoutMs = 15000, signal: externalSignal, headers, ...fetchOptions } = options;
+  const controller = new AbortController();
+  let timedOut = false;
+
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+
+  const timer =
+    typeof window !== 'undefined' && timeoutMs > 0
+      ? window.setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, timeoutMs)
+      : null;
+
   let res: Response;
   try {
     res = await fetch(url, {
       credentials: 'same-origin',
-      ...options,
+      ...fetchOptions,
+      signal: controller.signal,
       headers: {
         'Content-Type': 'application/json',
         'X-Requested-With': 'XMLHttpRequest',
-        ...(options.headers || {}),
+        'X-App-Context': isEmbeddedIframe() ? 'iframe' : 'top-level',
+        ...(headers || {}),
       },
     });
   } catch {
+    if (timedOut) {
+      throw new Error('Request timed out. Please check your internet connection.');
+    }
     throw new Error('Network connection error. Unable to reach the server.');
+  } finally {
+    if (timer !== null) window.clearTimeout(timer);
+    if (externalSignal) externalSignal.removeEventListener('abort', onExternalAbort);
   }
 
   const rawText = await res.text().catch(() => '');
@@ -49,7 +90,7 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
-  getMe: () => request<{ user: UserProfile | null }>('/api/auth/me'),
+  getMe: () => request<{ user: UserProfile | null }>('/api/auth/me', { timeoutMs: 8000 }),
 
   login: (email: string, password: string) =>
     request<{ user: UserProfile }>('/api/auth/login', {
@@ -213,6 +254,7 @@ export const api = {
     request<{ reply: string }>('/api/ai/chat', {
       method: 'POST',
       body: JSON.stringify(payload),
+      timeoutMs: 35000,
     }),
 
   getSuperAdminStatus: () => request<SuperAdminStatus>('/api/super-admin/status'),

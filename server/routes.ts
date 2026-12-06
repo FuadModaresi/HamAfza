@@ -89,33 +89,47 @@ function parseCookies(cookieHeader: string | undefined): Record<string, string> 
   return result;
 }
 
-function setSessionCookie(res: Response, rawToken: string): void {
+function buildCookieOptions(req: Request, maxAge: number): string {
+  const forwardedProto = req.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase();
+  const isHttps = req.secure || forwardedProto === 'https';
+  const isEmbeddedContext =
+    req.get('sec-fetch-dest') === 'iframe' ||
+    req.get('sec-fetch-site') === 'cross-site' ||
+    req.get('x-app-context') === 'iframe';
+
+  if (isEmbeddedContext) {
+    return `Path=/; HttpOnly;${isHttps ? ' Secure;' : ''} SameSite=None;${isHttps ? ' Partitioned;' : ''} Max-Age=${maxAge}`;
+  }
+  return `Path=/; HttpOnly;${isHttps ? ' Secure;' : ''} SameSite=Lax; Max-Age=${maxAge}`;
+}
+
+function setSessionCookie(req: Request, res: Response, rawToken: string): void {
   const maxAge = 7 * 24 * 60 * 60;
-  res.setHeader(
+  res.append(
     'Set-Cookie',
-    `${SESSION_COOKIE_NAME}=${encodeURIComponent(rawToken)}; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=${maxAge}`
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(rawToken)}; ${buildCookieOptions(req, maxAge)}`
   );
 }
 
-function clearSessionCookie(res: Response): void {
-  res.setHeader(
+function clearSessionCookie(req: Request, res: Response): void {
+  res.append(
     'Set-Cookie',
-    `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=0`
+    `${SESSION_COOKIE_NAME}=; ${buildCookieOptions(req, 0)}`
   );
 }
 
-function setSuperAdminCookie(res: Response, rawToken: string): void {
+function setSuperAdminCookie(req: Request, res: Response, rawToken: string): void {
   const maxAge = 12 * 60 * 60;
-  res.setHeader(
+  res.append(
     'Set-Cookie',
-    `${SUPER_ADMIN_COOKIE_NAME}=${encodeURIComponent(rawToken)}; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=${maxAge}`
+    `${SUPER_ADMIN_COOKIE_NAME}=${encodeURIComponent(rawToken)}; ${buildCookieOptions(req, maxAge)}`
   );
 }
 
-function clearSuperAdminCookie(res: Response): void {
-  res.setHeader(
+function clearSuperAdminCookie(req: Request, res: Response): void {
+  res.append(
     'Set-Cookie',
-    `${SUPER_ADMIN_COOKIE_NAME}=; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=0`
+    `${SUPER_ADMIN_COOKIE_NAME}=; ${buildCookieOptions(req, 0)}`
   );
 }
 
@@ -164,7 +178,7 @@ const requireAuth = asyncHandler<AuthedRequest>(async (req, res, next) => {
 
   const user = await getUserBySessionToken(rawToken);
   if (!user) {
-    clearSessionCookie(res);
+    clearSessionCookie(req, res);
     res.status(401).json({ error: 'نشست شما منقضی شده است. لطفاً دوباره وارد شوید.' });
     return;
   }
@@ -204,7 +218,7 @@ function requireAllowedSuperAdminUser(
   next: NextFunction
 ): void {
   if (!req.user || !isSuperAdminEmail(req.user.email)) {
-    clearSuperAdminCookie(res);
+    clearSuperAdminCookie(req, res);
     res.status(403).json({
       error: 'دسترسی مدیریت کل پلتفرم فقط برای حساب مجاز پلتفرم فعال است.',
     });
@@ -215,7 +229,7 @@ function requireAllowedSuperAdminUser(
 
 const requireSuperAdmin = asyncHandler<AuthedRequest>(async (req, res, next) => {
   if (!req.user || !isSuperAdminEmail(req.user.email)) {
-    clearSuperAdminCookie(res);
+    clearSuperAdminCookie(req, res);
     res.status(403).json({
       error: 'دسترسی مدیریت کل پلتفرم فقط برای حساب مجاز پلتفرم فعال است.',
     });
@@ -231,7 +245,7 @@ const requireSuperAdmin = asyncHandler<AuthedRequest>(async (req, res, next) => 
 
   const session = await getSuperAdminSession(rawToken);
   if (!session) {
-    clearSuperAdminCookie(res);
+    clearSuperAdminCookie(req, res);
     res.status(401).json({ error: 'نشست مدیر کل منقضی شده است.' });
     return;
   }
@@ -311,7 +325,7 @@ export function createApiRouter() {
       });
 
       const { rawToken } = await createUserSession(id);
-      setSessionCookie(res, rawToken);
+      setSessionCookie(req, res, rawToken);
 
       res.status(201).json({
         user: {
@@ -347,7 +361,7 @@ export function createApiRouter() {
       }
 
       const { rawToken } = await createUserSession(row.id);
-      setSessionCookie(res, rawToken);
+      setSessionCookie(req, res, rawToken);
 
       res.json({
         user: {
@@ -447,8 +461,8 @@ export function createApiRouter() {
       const superToken = cookies[SUPER_ADMIN_COOKIE_NAME];
       if (rawToken) await deleteSession(rawToken);
       if (superToken) await deleteSuperAdminSession(superToken);
-      clearSessionCookie(res);
-      clearSuperAdminCookie(res);
+      clearSessionCookie(req, res);
+      clearSuperAdminCookie(req, res);
       res.json({ ok: true });
     })
   );
@@ -1181,7 +1195,7 @@ export function createApiRouter() {
       const rawToken = cookies[SUPER_ADMIN_COOKIE_NAME];
       const session = rawToken ? await getSuperAdminSession(rawToken) : null;
       if (rawToken && !session) {
-        clearSuperAdminCookie(res);
+        clearSuperAdminCookie(req, res);
       }
       res.json({
         ...config,
@@ -1212,7 +1226,7 @@ export function createApiRouter() {
       }
 
       const { rawToken } = await createSuperAdminSession(actorLabel);
-      setSuperAdminCookie(res, rawToken);
+      setSuperAdminCookie(req, res, rawToken);
       res.status(201).json({
         ok: true,
         status: {
@@ -1244,7 +1258,7 @@ export function createApiRouter() {
 
       const actorLabel = `${req.user!.name} (${req.user!.email})`;
       const { rawToken } = await createSuperAdminSession(actorLabel);
-      setSuperAdminCookie(res, rawToken);
+      setSuperAdminCookie(req, res, rawToken);
       res.json({
         ok: true,
         status: {
@@ -1263,7 +1277,7 @@ export function createApiRouter() {
       const cookies = parseCookies(req.headers.cookie);
       const rawToken = cookies[SUPER_ADMIN_COOKIE_NAME];
       if (rawToken) await deleteSuperAdminSession(rawToken);
-      clearSuperAdminCookie(res);
+      clearSuperAdminCookie(req, res);
       res.json({
         ok: true,
         status: {

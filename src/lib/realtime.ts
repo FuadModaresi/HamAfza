@@ -17,8 +17,9 @@ export function connectRealtimeClient({
   let ws: WebSocket | null = null;
   let sse: EventSource | null = null;
   let reconnectTimer: number | null = null;
+  let catchupPollTimer: number | null = null;
   let reconnectAttempts = 0;
-  let consecutiveWsOpenFailures = 0;
+  let catchupInFlight = false;
   let lastSeq = 0;
   const seen = createSeenEventTracker(250);
 
@@ -31,7 +32,8 @@ export function connectRealtimeClient({
   };
 
   const runCatchup = async () => {
-    if (closed) return;
+    if (closed || catchupInFlight) return;
+    catchupInFlight = true;
     try {
       const res = await fetch(
         `/api/events?mode=catchup&since=${encodeURIComponent(String(lastSeq))}`,
@@ -56,40 +58,58 @@ export function connectRealtimeClient({
       }
     } catch {
       // Ignore transient catchup network failures
+    } finally {
+      catchupInFlight = false;
     }
   };
 
+  const startCatchupPolling = () => {
+    if (closed || catchupPollTimer !== null) return;
+    catchupPollTimer = window.setInterval(() => {
+      if (!closed && document.visibilityState === 'visible') {
+        void runCatchup();
+      }
+    }, 4000);
+  };
+
   const startSseFallback = () => {
-    if (closed || sse) return;
+    if (closed) return;
+    startCatchupPolling();
+    if (sse || typeof EventSource === 'undefined') return;
+
     const url =
       lastSeq > 0
         ? `/api/events?since=${encodeURIComponent(String(lastSeq))}`
         : '/api/events';
-    const source = new EventSource(url, { withCredentials: true });
-    sse = source;
 
-    source.addEventListener('connected', (msg) => {
-      try {
-        const data = JSON.parse((msg as MessageEvent).data) as { seq?: number };
-        if (typeof data.seq === 'number' && data.seq > lastSeq) {
-          lastSeq = data.seq;
+    try {
+      const source = new EventSource(url, { withCredentials: true });
+      sse = source;
+
+      source.addEventListener('connected', (msg) => {
+        try {
+          const data = JSON.parse((msg as MessageEvent).data) as { seq?: number };
+          if (typeof data.seq === 'number' && data.seq > lastSeq) {
+            lastSeq = data.seq;
+          }
+        } catch {
+          // Ignore malformed connected frame
         }
-      } catch {
-        // Ignore malformed connected frame
-      }
-    });
+      });
 
-    source.addEventListener('fund_event', (msg) => {
-      const evt = parseRealtimeEventPayload(String((msg as MessageEvent).data || ''));
-      if (evt) dispatchEvent(evt);
-    });
+      source.addEventListener('fund_event', (msg) => {
+        const evt = parseRealtimeEventPayload(String((msg as MessageEvent).data || ''));
+        if (evt) dispatchEvent(evt);
+      });
 
-    source.onerror = () => {
-      // EventSource handles reconnects automatically; sync once connection returns
-      if (!closed) {
-        void runCatchup();
-      }
-    };
+      source.onerror = () => {
+        if (!closed) {
+          void runCatchup();
+        }
+      };
+    } catch {
+      // Catchup polling remains active if EventSource fails in restricted WebViews
+    }
   };
 
   const scheduleWsReconnect = () => {
@@ -104,6 +124,11 @@ export function connectRealtimeClient({
 
   const connectWebSocket = () => {
     if (closed) return;
+    if (typeof WebSocket === 'undefined') {
+      startSseFallback();
+      return;
+    }
+
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const wsUrl = `${protocol}//${window.location.host}/ws`;
     let opened = false;
@@ -111,19 +136,13 @@ export function connectRealtimeClient({
     try {
       ws = new WebSocket(wsUrl);
     } catch {
-      consecutiveWsOpenFailures += 1;
-      if (consecutiveWsOpenFailures >= 2) {
-        startSseFallback();
-      } else {
-        scheduleWsReconnect();
-      }
+      startSseFallback();
       return;
     }
 
     ws.onopen = () => {
       opened = true;
       reconnectAttempts = 0;
-      consecutiveWsOpenFailures = 0;
       if (lastSeq > 0) {
         void runCatchup();
       } else {
@@ -158,11 +177,9 @@ export function connectRealtimeClient({
       ws = null;
       if (closed) return;
       if (!opened) {
-        consecutiveWsOpenFailures += 1;
-        if (consecutiveWsOpenFailures >= 2) {
-          startSseFallback();
-          return;
-        }
+        // Serverless hosts (e.g. Vercel) reject WS upgrades before open; switch straight to SSE + catchup polling
+        startSseFallback();
+        return;
       }
       scheduleWsReconnect();
     };
@@ -191,6 +208,10 @@ export function connectRealtimeClient({
     if (reconnectTimer !== null) {
       window.clearTimeout(reconnectTimer);
       reconnectTimer = null;
+    }
+    if (catchupPollTimer !== null) {
+      window.clearInterval(catchupPollTimer);
+      catchupPollTimer = null;
     }
     if (ws) {
       try {
