@@ -27,6 +27,7 @@ import type {
   SuperAdminStatus,
 } from '../shared/types';
 import { BrandLogo } from './BrandLogo';
+import { PasswordInput } from './PasswordInput';
 
 interface SuperAdminConsoleProps {
   lang: Language;
@@ -306,15 +307,14 @@ export function SuperAdminConsole({
                 >
                   {sa.passcodeLabel}
                 </label>
-                <input
+                <PasswordInput
                   id="sa-claim-passcode"
-                  type="password"
+                  lang={lang}
                   required
                   minLength={8}
-                  dir="ltr"
+                  resetTrigger={open}
                   value={passcode}
                   onChange={(e) => setPasscode(e.target.value)}
-                  className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[var(--theme-ink)] text-left focus:outline-none focus:border-[var(--theme-primary)] focus:bg-[var(--theme-surface-card)]"
                 />
               </div>
 
@@ -325,15 +325,14 @@ export function SuperAdminConsole({
                 >
                   {sa.confirmPasscodeLabel}
                 </label>
-                <input
+                <PasswordInput
                   id="sa-claim-confirm"
-                  type="password"
+                  lang={lang}
                   required
                   minLength={8}
-                  dir="ltr"
+                  resetTrigger={open}
                   value={confirmPasscode}
                   onChange={(e) => setConfirmPasscode(e.target.value)}
-                  className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[var(--theme-ink)] text-left focus:outline-none focus:border-[var(--theme-primary)] focus:bg-[var(--theme-surface-card)]"
                 />
               </div>
 
@@ -370,14 +369,13 @@ export function SuperAdminConsole({
                 >
                   {sa.passcodeLabel}
                 </label>
-                <input
+                <PasswordInput
                   id="sa-login-passcode"
-                  type="password"
+                  lang={lang}
                   required
-                  dir="ltr"
+                  resetTrigger={open}
                   value={passcode}
                   onChange={(e) => setPasscode(e.target.value)}
-                  className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[var(--theme-ink)] text-left focus:outline-none focus:border-[var(--theme-primary)] focus:bg-[var(--theme-surface-card)]"
                 />
               </div>
 

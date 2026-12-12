@@ -7,6 +7,7 @@ import type { Language, UserProfile } from '../shared/types';
 import { AppPortfolioSection } from './AppPortfolioSection';
 import { BrandLogo } from './BrandLogo';
 import { HeroFunds3dSvg } from './HeroFunds3dSvg';
+import { PasswordInput } from './PasswordInput';
 
 interface AuthViewProps {
   lang: Language;
@@ -228,15 +229,15 @@ export function AuthView({
                   <label htmlFor="auth-password" className="block text-xs font-medium text-[var(--theme-ink-secondary)] mb-1.5">
                     {t.auth.passwordLabel}
                   </label>
-                  <input
+                  <PasswordInput
                     id="auth-password"
-                    type="password"
+                    lang={lang}
                     required
                     minLength={6}
-                    dir="ltr"
+                    autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                    resetTrigger={mode}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full h-11 px-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[var(--theme-ink)] text-left focus:outline-none focus:border-[var(--theme-primary)] focus:bg-[var(--theme-surface-card)]"
                   />
                 </div>
 
