@@ -3,6 +3,7 @@ import type {
   AdminFundOverview,
   AppRole,
   FundDetail,
+  FundLimitRequestRecord,
   FundPeriod,
   FundRemovalMode,
   FundSummary,
@@ -10,8 +11,20 @@ import type {
   MemberInviteRecord,
   SuperAdminStatus,
   ThemePresetId,
+  UserFundQuota,
   UserProfile,
 } from '../shared/types';
+
+export class ApiError extends Error {
+  code?: string;
+  quota?: UserFundQuota;
+  constructor(message: string, code?: string, quota?: UserFundQuota) {
+    super(message);
+    this.name = 'ApiError';
+    this.code = code;
+    this.quota = quota;
+  }
+}
 
 function isEmbeddedIframe(): boolean {
   try {
@@ -71,20 +84,25 @@ async function request<T>(url: string, options: RequestOptions = {}): Promise<T>
   }
 
   const rawText = await res.text().catch(() => '');
-  let data: { error?: unknown } = {};
+  let data: { error?: unknown; code?: unknown; quota?: unknown } = {};
   if (rawText) {
     try {
-      data = JSON.parse(rawText) as { error?: unknown };
+      data = JSON.parse(rawText) as { error?: unknown; code?: unknown; quota?: unknown };
     } catch {
       data = {};
     }
   }
 
   if (!res.ok) {
+    const code = typeof data.code === 'string' ? data.code : undefined;
+    const quota =
+      data.quota && typeof data.quota === 'object'
+        ? (data.quota as UserFundQuota)
+        : undefined;
     if (typeof data.error === 'string' && data.error.trim()) {
-      throw new Error(data.error);
+      throw new ApiError(data.error, code, quota);
     }
-    throw new Error(`Request failed (HTTP ${res.status})`);
+    throw new ApiError(`Request failed (HTTP ${res.status})`, code, quota);
   }
   return data as T;
 }
@@ -126,6 +144,14 @@ export const api = {
 
   listFunds: () => request<{ funds: FundSummary[] }>('/api/funds'),
 
+  getFundQuota: () => request<{ quota: UserFundQuota }>('/api/funds/quota'),
+
+  submitFundLimitRequest: (payload: { requestedLimit: number; reason: string }) =>
+    request<{ quota: UserFundQuota }>('/api/funds/limit-requests', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
   getFund: (fundId: string) =>
     request<{ fund: FundDetail }>(`/api/funds/${encodeURIComponent(fundId)}`),
 
@@ -137,7 +163,7 @@ export const api = {
     startDate: string;
     maxMembers: number;
   }) =>
-    request<{ fund: FundDetail }>('/api/funds', {
+    request<{ fund: FundDetail; quota?: UserFundQuota }>('/api/funds', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
@@ -277,7 +303,28 @@ export const api = {
     }),
 
   listSuperAdminFunds: () =>
-    request<{ funds: AdminFundOverview[]; auditLogs: AdminAuditLog[] }>('/api/super-admin/funds'),
+    request<{
+      funds: AdminFundOverview[];
+      auditLogs: AdminAuditLog[];
+      limitRequests?: FundLimitRequestRecord[];
+    }>('/api/super-admin/funds'),
+
+  listSuperAdminLimitRequests: () =>
+    request<{ requests: FundLimitRequestRecord[]; auditLogs: AdminAuditLog[] }>(
+      '/api/super-admin/limit-requests'
+    ),
+
+  decideSuperAdminLimitRequest: (
+    requestId: string,
+    payload: { decision: 'approve' | 'reject'; approvedLimit?: number; reviewNote?: string }
+  ) =>
+    request<{ ok: boolean; requests: FundLimitRequestRecord[]; auditLogs: AdminAuditLog[] }>(
+      `/api/super-admin/limit-requests/${encodeURIComponent(requestId)}/decide`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
 
   removeFundAsSuperAdmin: (
     fundId: string,

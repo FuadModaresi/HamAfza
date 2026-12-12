@@ -6,11 +6,13 @@ import {
   adminReplaceMemberInFund,
   claimSuperAdminPasscode,
   confirmMemberContribution,
+  createFundLimitRequest,
   createFundWithAdmin,
   createMemberInviteForFund,
   createSuperAdminSession,
   createUserRecord,
   createUserSession,
+  decideFundLimitRequest,
   deleteFundByOwner,
   deleteSession,
   deleteSuperAdminSession,
@@ -25,10 +27,12 @@ import {
   getSuperAdminConfigState,
   getSuperAdminSession,
   getUserBySessionToken,
+  getUserFundQuota,
   hardDeleteFundById,
   hashPassword,
   listAdminAuditLogs,
   listAllFundsForSuperAdmin,
+  listFundLimitRequestsForSuperAdmin,
   listRealtimeEventsSince,
   listUserFunds,
   recordDrawForFund,
@@ -53,6 +57,7 @@ import {
   isValidAppRole,
   matchesFundDeleteConfirmation,
   resolveDrawSelection,
+  validateFundLimitRequestInput,
 } from '../src/shared/roscaRules.ts';
 import { validateAndNormalizeProfileInput } from '../src/shared/profileUtils.ts';
 import { DEFAULT_THEME_ID, isValidThemePreset, resolveThemePreset } from '../src/shared/themes.ts';
@@ -535,6 +540,64 @@ export function createApiRouter() {
   );
 
   router.get(
+    '/funds/quota',
+    requireAuth,
+    asyncHandler<AuthedRequest>(async (req, res) => {
+      const quota = await getUserFundQuota(req.user!.id);
+      res.json({ quota });
+    })
+  );
+
+  router.post(
+    '/funds/limit-requests',
+    requireAuth,
+    requireAdminRole,
+    asyncHandler<AuthedRequest>(async (req, res) => {
+      const { requestedLimit, reason } = req.body ?? {};
+      const currentQuota = await getUserFundQuota(req.user!.id);
+
+      if (currentQuota.isUnlimited) {
+        res.status(400).json({ error: 'حساب شما هم‌اکنون بدون محدودیت ایجاد صندوق است.' });
+        return;
+      }
+
+      const validation = validateFundLimitRequestInput({
+        requestedLimit,
+        reason,
+        currentLimit: currentQuota.maxFunds,
+      });
+
+      if (!validation.ok) {
+        const msg =
+          validation.errorCode === 'REASON_TOO_SHORT' || validation.errorCode === 'REASON_TOO_LONG'
+            ? 'لطفاً دلیل نیاز به صندوق بیشتر را بین ۵ تا ۴۰۰ کاراکتر بنویسید.'
+            : 'سقف درخواستی باید عددی صحیح، بیشتر از سقف فعلی و حداکثر ۵۰ باشد.';
+        res.status(400).json({ error: msg });
+        return;
+      }
+
+      const created = await createFundLimitRequest({
+        userId: req.user!.id,
+        requestedLimit: validation.requestedLimit,
+        reason: validation.reason,
+      });
+
+      if (!created.ok) {
+        const errorMsg =
+          created.code === 'ALREADY_PENDING'
+            ? 'شما هم‌اکنون یک درخواست در انتظار تأیید مدیر کل دارید.'
+            : created.code === 'LIMIT_NOT_HIGHER'
+              ? 'سقف درخواستی باید از سقف فعلی شما بیشتر باشد.'
+              : 'حساب شما نامحدود است.';
+        res.status(409).json({ error: errorMsg, quota: created.quota });
+        return;
+      }
+
+      res.status(201).json({ quota: created.quota });
+    })
+  );
+
+  router.get(
     '/funds/:id',
     requireAuth,
     requireSelectedRole,
@@ -585,7 +648,7 @@ export function createApiRouter() {
       const createdAt = new Date().toISOString();
       const userId = req.user!.id;
 
-      const fund = await createFundWithAdmin({
+      const creation = await createFundWithAdmin({
         fundId,
         name: cleanName,
         description: cleanDesc,
@@ -597,7 +660,18 @@ export function createApiRouter() {
         createdAt,
       });
 
-      res.status(201).json({ fund });
+      if (!creation.ok) {
+        res.status(403).json({
+          error:
+            'حساب رایگان مجاز به ایجاد حداکثر ۱ صندوق فعال است. برای ساخت صندوق‌های بیشتر درخواست افزایش سقف ثبت کنید تا پس از تأیید مدیر کل فعال شود.',
+          code: 'FUND_LIMIT_REACHED',
+          quota: creation.quota,
+        });
+        return;
+      }
+
+      const quota = await getUserFundQuota(userId);
+      res.status(201).json({ fund: creation.fund, quota });
       await emitFundRealtimeEvent({
         type: 'funds:changed',
         fundId,
@@ -1296,6 +1370,75 @@ export function createApiRouter() {
       res.json({
         funds: await listAllFundsForSuperAdmin(),
         auditLogs: await listAdminAuditLogs(50),
+        limitRequests: await listFundLimitRequestsForSuperAdmin(),
+      });
+    })
+  );
+
+  router.get(
+    '/super-admin/limit-requests',
+    requireAuth,
+    requireSuperAdmin,
+    asyncHandler<AuthedRequest>(async (_req, res) => {
+      res.json({
+        requests: await listFundLimitRequestsForSuperAdmin(),
+        auditLogs: await listAdminAuditLogs(50),
+      });
+    })
+  );
+
+  router.post(
+    '/super-admin/limit-requests/:id/decide',
+    requireAuth,
+    requireSuperAdmin,
+    asyncHandler<AuthedRequest>(async (req, res) => {
+      const requestId = String(req.params.id || '');
+      const { decision, approvedLimit, reviewNote } = req.body ?? {};
+      if (decision !== 'approve' && decision !== 'reject') {
+        res.status(400).json({ error: 'نوع تصمیم باید تأیید یا رد باشد.' });
+        return;
+      }
+
+      const parsedApprovedLimit =
+        approvedLimit !== undefined && approvedLimit !== null && approvedLimit !== ''
+          ? Number(approvedLimit)
+          : undefined;
+      const cleanNote = typeof reviewNote === 'string' ? reviewNote : '';
+      const actorLabel = req.superAdminActor || 'Platform Super Admin';
+
+      const result = await decideFundLimitRequest({
+        requestId,
+        decision,
+        approvedLimit: parsedApprovedLimit,
+        reviewNote: cleanNote,
+        actorLabel,
+      });
+
+      if (!result.ok) {
+        if (result.code === 'NOT_FOUND') {
+          res.status(404).json({ error: 'درخواست مورد نظر یافت نشد.' });
+          return;
+        }
+        if (result.code === 'ALREADY_DECIDED') {
+          res.status(409).json({ error: 'این درخواست قبلاً بررسی و تعیین‌تکلیف شده است.' });
+          return;
+        }
+        res.status(400).json({ error: 'سقف تأییدی باید عددی صحیح بین ۲ تا ۱۰۰ باشد.' });
+        return;
+      }
+
+      res.json({
+        ok: true,
+        requests: result.requests,
+        auditLogs: result.auditLogs,
+      });
+
+      await emitFundRealtimeEvent({
+        type: 'funds:changed',
+        fundId: '*',
+        kind: 'quota_updated',
+        targetUserIds: [result.targetUserId],
+        actorUserId: req.user?.id,
       });
     })
   );

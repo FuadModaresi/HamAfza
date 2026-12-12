@@ -1,13 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ArchiveRestore,
+  CheckCircle2,
   KeyRound,
+  Layers,
   Lock,
   Search,
   ShieldAlert,
   ShieldCheck,
   Trash2,
   X,
+  XCircle,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { getCopy } from '../shared/i18n';
@@ -21,6 +24,8 @@ import {
 import type {
   AdminAuditLog,
   AdminFundOverview,
+  FundLimitRequestRecord,
+  FundLimitRequestStatus,
   FundRemovalMode,
   Language,
   SuperAdminFundFilter,
@@ -55,6 +60,11 @@ export function SuperAdminConsole({
 
   const [funds, setFunds] = useState<AdminFundOverview[]>([]);
   const [auditLogs, setAuditLogs] = useState<AdminAuditLog[]>([]);
+  const [limitRequests, setLimitRequests] = useState<FundLimitRequestRecord[]>([]);
+  const [consoleTab, setConsoleTab] = useState<'funds' | 'requests'>('funds');
+  const [reqFilter, setReqFilter] = useState<'all' | FundLimitRequestStatus>('all');
+  const [reqApprovedLimits, setReqApprovedLimits] = useState<Record<string, string>>({});
+  const [reqNotes, setReqNotes] = useState<Record<string, string>>({});
   const [filter, setFilter] = useState<SuperAdminFundFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -62,6 +72,29 @@ export function SuperAdminConsole({
   const [removalMode, setRemovalMode] = useState<FundRemovalMode>('soft');
   const [confirmName, setConfirmName] = useState('');
   const [reason, setReason] = useState('');
+
+  const applyConsolePayload = useCallback(
+    (data: {
+      funds: AdminFundOverview[];
+      auditLogs: AdminAuditLog[];
+      limitRequests?: FundLimitRequestRecord[];
+    }) => {
+      setFunds(data.funds);
+      setAuditLogs(data.auditLogs);
+      const nextRequests = data.limitRequests ?? [];
+      setLimitRequests(nextRequests);
+      setReqApprovedLimits((prev) => {
+        const next = { ...prev };
+        for (const r of nextRequests) {
+          if (!next[r.id]) {
+            next[r.id] = String(r.requestedLimit);
+          }
+        }
+        return next;
+      });
+    },
+    []
+  );
 
   const loadStatusAndData = useCallback(async () => {
     setLoading(true);
@@ -71,18 +104,18 @@ export function SuperAdminConsole({
       setStatus(nextStatus);
       if (nextStatus.isSuperAdmin) {
         const data = await api.listSuperAdminFunds();
-        setFunds(data.funds);
-        setAuditLogs(data.auditLogs);
+        applyConsolePayload(data);
       } else {
         setFunds([]);
         setAuditLogs([]);
+        setLimitRequests([]);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : t.errors.generic);
     } finally {
       setLoading(false);
     }
-  }, [t.errors.generic]);
+  }, [applyConsolePayload, t.errors.generic]);
 
   useEffect(() => {
     if (!open) return;
@@ -115,8 +148,7 @@ export function SuperAdminConsole({
       setPasscode('');
       setConfirmPasscode('');
       const data = await api.listSuperAdminFunds();
-      setFunds(data.funds);
-      setAuditLogs(data.auditLogs);
+      applyConsolePayload(data);
     } catch (err) {
       setError(err instanceof Error ? err.message : t.errors.generic);
     } finally {
@@ -133,8 +165,7 @@ export function SuperAdminConsole({
       setStatus(res.status);
       setPasscode('');
       const data = await api.listSuperAdminFunds();
-      setFunds(data.funds);
-      setAuditLogs(data.auditLogs);
+      applyConsolePayload(data);
     } catch (err) {
       setError(err instanceof Error ? err.message : t.errors.generic);
     } finally {
@@ -150,7 +181,32 @@ export function SuperAdminConsole({
       setStatus(res.status);
       setFunds([]);
       setAuditLogs([]);
+      setLimitRequests([]);
       setPendingTarget(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t.errors.generic);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDecideLimitRequest = async (
+    request: FundLimitRequestRecord,
+    decision: 'approve' | 'reject'
+  ) => {
+    setError(null);
+    setBusy(true);
+    try {
+      const rawLimit = reqApprovedLimits[request.id] ?? String(request.requestedLimit);
+      const parsedLimit = Number(rawLimit);
+      const res = await api.decideSuperAdminLimitRequest(request.id, {
+        decision,
+        approvedLimit: decision === 'approve' ? parsedLimit : undefined,
+        reviewNote: reqNotes[request.id] ?? '',
+      });
+      setLimitRequests(res.requests);
+      setAuditLogs(res.auditLogs);
+      await onFundsChanged?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : t.errors.generic);
     } finally {
@@ -207,8 +263,12 @@ export function SuperAdminConsole({
 
   const visibleFunds = filterSuperAdminFunds(funds, filter, searchQuery);
   const totalCount = funds.length;
-  const archivedCount = funds.filter((f) => f.deletedAt !== null).length;
+  const archivedCount = funds.length > 0 ? funds.filter((f) => f.deletedAt !== null).length : 0;
   const activeCount = totalCount - archivedCount;
+  const pendingRequestsCount = limitRequests.filter((r) => r.status === 'pending').length;
+  const visibleRequests = limitRequests.filter((r) =>
+    reqFilter === 'all' ? true : r.status === reqFilter
+  );
   const nameMatches = pendingTarget
     ? matchesFundDeleteConfirmation(confirmName, pendingTarget.name)
     : false;
@@ -217,6 +277,8 @@ export function SuperAdminConsole({
     if (action === 'soft_delete') return sa.auditActionSoftDelete;
     if (action === 'restore') return sa.auditActionRestore;
     if (action === 'hard_delete') return sa.auditActionHardDelete;
+    if (action === 'approve_limit_request') return sa.auditActionApproveLimit;
+    if (action === 'reject_limit_request') return sa.auditActionRejectLimit;
     return sa.auditActionClaim;
   };
 
@@ -391,7 +453,7 @@ export function SuperAdminConsole({
             /* Unlocked Super Admin Console */
             <>
               {/* Metrics Row */}
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 <div className="bg-[var(--theme-surface-card)] border border-[var(--theme-border)] rounded-2xl p-4">
                   <p className="text-xs text-[var(--theme-ink-muted)]">{sa.statTotal}</p>
                   <p className="text-2xl font-bold text-[var(--theme-ink)] mt-1 tabular-nums">
@@ -410,6 +472,56 @@ export function SuperAdminConsole({
                     {formatNumber(archivedCount, lang)}
                   </p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setConsoleTab('requests')}
+                  className="text-start bg-[var(--theme-surface-card)] border border-[var(--theme-border)] hover:border-[var(--theme-primary)]/45 rounded-2xl p-4 transition-colors"
+                >
+                  <p className="text-xs text-[var(--theme-ink-muted)]">{sa.statPendingRequests}</p>
+                  <p className="text-2xl font-bold text-[var(--theme-primary)] mt-1 tabular-nums">
+                    {formatNumber(pendingRequestsCount, lang)}
+                  </p>
+                </button>
+              </div>
+
+              {/* Primary Console Section Tabs */}
+              <div
+                role="tablist"
+                aria-label={sa.title}
+                className="inline-flex p-1 bg-[var(--theme-surface-muted)] rounded-xl"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={consoleTab === 'funds'}
+                  onClick={() => setConsoleTab('funds')}
+                  className={`min-h-[40px] px-4 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                    consoleTab === 'funds'
+                      ? 'bg-[var(--theme-surface-card)] text-[var(--theme-ink)] shadow-xs'
+                      : 'text-[var(--theme-ink-muted)] hover:text-[var(--theme-ink)]'
+                  }`}
+                >
+                  {sa.tabFunds}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={consoleTab === 'requests'}
+                  onClick={() => setConsoleTab('requests')}
+                  className={`inline-flex items-center gap-2 min-h-[40px] px-4 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                    consoleTab === 'requests'
+                      ? 'bg-[var(--theme-surface-card)] text-[var(--theme-ink)] shadow-xs'
+                      : 'text-[var(--theme-ink-muted)] hover:text-[var(--theme-ink)]'
+                  }`}
+                >
+                  <Layers className="w-3.5 h-3.5 text-[var(--theme-primary)]" aria-hidden="true" />
+                  <span>{sa.tabRequests}</span>
+                  {pendingRequestsCount > 0 && (
+                    <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-md bg-[var(--theme-primary)] text-[var(--theme-on-primary)] text-[11px] font-bold tabular-nums">
+                      {formatNumber(pendingRequestsCount, lang)}
+                    </span>
+                  )}
+                </button>
               </div>
 
               {/* Confirmation Panel when removing/purging */}
@@ -538,104 +650,362 @@ export function SuperAdminConsole({
                 </form>
               )}
 
-              {/* Search & Filter */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="relative flex-1">
-                  <Search
-                    className="w-4 h-4 text-[var(--theme-ink-subtle)] absolute top-1/2 -translate-y-1/2 start-3.5"
-                    aria-hidden="true"
-                  />
-                  <input
-                    type="search"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={sa.searchPlaceholder}
-                    aria-label={sa.searchPlaceholder}
-                    className="w-full h-11 ps-10 pe-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-card)] text-sm text-[var(--theme-ink)] focus:outline-none focus:border-[var(--theme-primary)]"
-                  />
-                </div>
-
-                <div
-                  role="tablist"
-                  aria-label={sa.colState}
-                  className="inline-flex p-1 bg-[var(--theme-surface-muted)] rounded-xl shrink-0"
-                >
-                  {(
-                    [
-                      ['all', sa.filterAll],
-                      ['active', sa.filterActive],
-                      ['archived', sa.filterArchived],
-                    ] as const
-                  ).map(([key, label]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      role="tab"
-                      aria-selected={filter === key}
-                      onClick={() => setFilter(key)}
-                      className={`min-h-[38px] px-3.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                        filter === key
-                          ? 'bg-[var(--theme-surface-card)] text-[var(--theme-ink)] shadow-xs'
-                          : 'text-[var(--theme-ink-muted)] hover:text-[var(--theme-ink)]'
-                      }`}
+              {consoleTab === 'requests' ? (
+                <section className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div
+                      role="tablist"
+                      aria-label={sa.tabRequests}
+                      className="inline-flex p-1 bg-[var(--theme-surface-muted)] rounded-xl"
                     >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
+                      {(
+                        [
+                          ['all', sa.reqFilterAll],
+                          ['pending', sa.reqFilterPending],
+                          ['approved', sa.reqFilterApproved],
+                          ['rejected', sa.reqFilterRejected],
+                        ] as const
+                      ).map(([key, label]) => (
+                        <button
+                          key={key}
+                          type="button"
+                          role="tab"
+                          aria-selected={reqFilter === key}
+                          onClick={() => setReqFilter(key)}
+                          className={`min-h-[38px] px-3.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                            reqFilter === key
+                              ? 'bg-[var(--theme-surface-card)] text-[var(--theme-ink)] shadow-xs'
+                              : 'text-[var(--theme-ink-muted)] hover:text-[var(--theme-ink)]'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
 
-              {/* Funds Directory */}
-              {visibleFunds.length === 0 ? (
-                <div className="bg-[var(--theme-surface-card)] border border-[var(--theme-border)] rounded-2xl p-8 text-center text-sm text-[var(--theme-ink-muted)]">
-                  {sa.noFundsMatch}
-                </div>
+                  {visibleRequests.length === 0 ? (
+                    <div className="bg-[var(--theme-surface-card)] border border-[var(--theme-border)] rounded-2xl p-8 text-center text-sm text-[var(--theme-ink-muted)]">
+                      {sa.reqEmpty}
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {visibleRequests.map((reqItem) => {
+                        const isPending = reqItem.status === 'pending';
+                        const isApproved = reqItem.status === 'approved';
+                        return (
+                          <article
+                            key={reqItem.id}
+                            className="bg-[var(--theme-surface-card)] border border-[var(--theme-border)] rounded-2xl p-4 sm:p-5 space-y-3.5"
+                          >
+                            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                              <div className="min-w-0 space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <h3 className="text-sm font-bold text-[var(--theme-ink)]">
+                                    {reqItem.userName}
+                                  </h3>
+                                  <span
+                                    className="text-xs text-[var(--theme-ink-muted)] font-mono-tabular"
+                                    dir="ltr"
+                                  >
+                                    {reqItem.userEmail}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-[var(--theme-ink-secondary)] tabular-nums">
+                                  {sa.reqColRequested}:{' '}
+                                  <strong className="text-[var(--theme-ink)]">
+                                    {formatNumber(reqItem.requestedLimit, lang)}
+                                  </strong>{' '}
+                                  ({formatNumber(reqItem.currentActiveFunds, lang)} /{' '}
+                                  {formatNumber(reqItem.currentMaxFunds, lang)}) ·{' '}
+                                  {formatDisplayDateTime(reqItem.createdAt, lang)}
+                                </p>
+                              </div>
+
+                              <span
+                                className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap self-start ${
+                                  isPending
+                                    ? 'bg-[var(--theme-accent)]/14 text-[var(--theme-accent-strong)]'
+                                    : isApproved
+                                      ? 'bg-[var(--theme-primary)]/12 text-[var(--theme-primary)]'
+                                      : 'bg-[var(--theme-danger-bg)] text-[var(--theme-danger-text)]'
+                                }`}
+                              >
+                                {isPending
+                                  ? sa.reqStatusPending
+                                  : isApproved
+                                    ? sa.reqStatusApproved
+                                    : sa.reqStatusRejected}
+                              </span>
+                            </div>
+
+                            <div className="rounded-xl bg-[var(--theme-surface-soft)] border border-[var(--theme-border)] px-3.5 py-2.5 text-xs text-[var(--theme-ink)] leading-relaxed">
+                              {reqItem.reason}
+                            </div>
+
+                            {isPending ? (
+                              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-1 items-end">
+                                <div className="sm:col-span-3">
+                                  <label
+                                    htmlFor={`req-limit-${reqItem.id}`}
+                                    className="block text-[11px] font-medium text-[var(--theme-ink-muted)] mb-1"
+                                  >
+                                    {sa.reqApprovedLimitLabel}
+                                  </label>
+                                  <input
+                                    id={`req-limit-${reqItem.id}`}
+                                    type="number"
+                                    min={2}
+                                    max={100}
+                                    dir="ltr"
+                                    value={
+                                      reqApprovedLimits[reqItem.id] ??
+                                      String(reqItem.requestedLimit)
+                                    }
+                                    onChange={(e) =>
+                                      setReqApprovedLimits((prev) => ({
+                                        ...prev,
+                                        [reqItem.id]: e.target.value,
+                                      }))
+                                    }
+                                    className="w-full h-10 px-3 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-sm text-[var(--theme-ink)] font-mono-tabular text-left focus:outline-none focus:border-[var(--theme-primary)]"
+                                  />
+                                </div>
+
+                                <div className="sm:col-span-5">
+                                  <label
+                                    htmlFor={`req-note-${reqItem.id}`}
+                                    className="block text-[11px] font-medium text-[var(--theme-ink-muted)] mb-1"
+                                  >
+                                    {sa.reqNotePlaceholder}
+                                  </label>
+                                  <input
+                                    id={`req-note-${reqItem.id}`}
+                                    type="text"
+                                    maxLength={300}
+                                    value={reqNotes[reqItem.id] ?? ''}
+                                    onChange={(e) =>
+                                      setReqNotes((prev) => ({
+                                        ...prev,
+                                        [reqItem.id]: e.target.value,
+                                      }))
+                                    }
+                                    placeholder={sa.reqNotePlaceholder}
+                                    className="w-full h-10 px-3 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-xs text-[var(--theme-ink)] focus:outline-none focus:border-[var(--theme-primary)]"
+                                  />
+                                </div>
+
+                                <div className="sm:col-span-4 flex items-center justify-end gap-2">
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => handleDecideLimitRequest(reqItem, 'reject')}
+                                    className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 rounded-xl border border-[var(--theme-danger-border)] bg-[var(--theme-danger-bg)] text-xs font-semibold text-[var(--theme-danger-text)] hover:opacity-90 disabled:opacity-50 whitespace-nowrap"
+                                  >
+                                    <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                                    <span>{sa.reqRejectBtn}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => handleDecideLimitRequest(reqItem, 'approve')}
+                                    className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 rounded-xl bg-[var(--theme-primary)] text-[var(--theme-on-primary)] text-xs font-semibold hover:bg-[var(--theme-primary-hover)] disabled:opacity-50 whitespace-nowrap"
+                                  >
+                                    <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                    <span>{sa.reqApproveBtn}</span>
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--theme-ink-muted)] pt-1 border-t border-[var(--theme-surface-muted)]">
+                                <span>
+                                  {isApproved && reqItem.approvedLimit !== null
+                                    ? `${sa.reqApprovedLimitLabel}: ${formatNumber(reqItem.approvedLimit, lang)}`
+                                    : sa.reqStatusRejected}
+                                  {reqItem.reviewNote ? ` · ${reqItem.reviewNote}` : ''}
+                                </span>
+                                {reqItem.reviewedAt && (
+                                  <span className="tabular-nums">
+                                    {formatDisplayDateTime(reqItem.reviewedAt, lang)}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
               ) : (
                 <>
-                  {/* Desktop Table */}
-                  <div className="hidden lg:block bg-[var(--theme-surface-card)] border border-[var(--theme-border)] rounded-2xl overflow-hidden">
-                    <table className="w-full text-sm">
-                      <thead className="bg-[var(--theme-surface-soft)] border-b border-[var(--theme-border)] text-xs font-semibold text-[var(--theme-ink-muted)]">
-                        <tr>
-                          <th className="text-start py-3.5 px-4">{sa.colFund}</th>
-                          <th className="text-start py-3.5 px-4">{sa.colAdmin}</th>
-                          <th className="text-start py-3.5 px-4">{sa.colMembers}</th>
-                          <th className="text-start py-3.5 px-4">{sa.colDraws}</th>
-                          <th className="text-start py-3.5 px-4">{sa.colState}</th>
-                          <th className="text-end py-3.5 px-4">{sa.colActions}</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[var(--theme-surface-muted)]">
+                  {/* Search & Filter */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="relative flex-1">
+                      <Search
+                        className="w-4 h-4 text-[var(--theme-ink-subtle)] absolute top-1/2 -translate-y-1/2 start-3.5"
+                        aria-hidden="true"
+                      />
+                      <input
+                        type="search"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder={sa.searchPlaceholder}
+                        aria-label={sa.searchPlaceholder}
+                        className="w-full h-11 ps-10 pe-3.5 rounded-xl border border-[var(--theme-border-strong)] bg-[var(--theme-surface-card)] text-sm text-[var(--theme-ink)] focus:outline-none focus:border-[var(--theme-primary)]"
+                      />
+                    </div>
+
+                    <div
+                      role="tablist"
+                      aria-label={sa.colState}
+                      className="inline-flex p-1 bg-[var(--theme-surface-muted)] rounded-xl shrink-0"
+                    >
+                      {(
+                        [
+                          ['all', sa.filterAll],
+                          ['active', sa.filterActive],
+                          ['archived', sa.filterArchived],
+                        ] as const
+                      ).map(([key, label]) => (
+                        <button
+                          key={key}
+                          type="button"
+                          role="tab"
+                          aria-selected={filter === key}
+                          onClick={() => setFilter(key)}
+                          className={`min-h-[38px] px-3.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                            filter === key
+                              ? 'bg-[var(--theme-surface-card)] text-[var(--theme-ink)] shadow-xs'
+                              : 'text-[var(--theme-ink-muted)] hover:text-[var(--theme-ink)]'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Funds Directory */}
+                  {visibleFunds.length === 0 ? (
+                    <div className="bg-[var(--theme-surface-card)] border border-[var(--theme-border)] rounded-2xl p-8 text-center text-sm text-[var(--theme-ink-muted)]">
+                      {sa.noFundsMatch}
+                    </div>
+                  ) : (
+                    <>
+                      {/* Desktop Table */}
+                      <div className="hidden lg:block bg-[var(--theme-surface-card)] border border-[var(--theme-border)] rounded-2xl overflow-hidden">
+                        <table className="w-full text-sm">
+                          <thead className="bg-[var(--theme-surface-soft)] border-b border-[var(--theme-border)] text-xs font-semibold text-[var(--theme-ink-muted)]">
+                            <tr>
+                              <th className="text-start py-3.5 px-4">{sa.colFund}</th>
+                              <th className="text-start py-3.5 px-4">{sa.colAdmin}</th>
+                              <th className="text-start py-3.5 px-4">{sa.colMembers}</th>
+                              <th className="text-start py-3.5 px-4">{sa.colDraws}</th>
+                              <th className="text-start py-3.5 px-4">{sa.colState}</th>
+                              <th className="text-end py-3.5 px-4">{sa.colActions}</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[var(--theme-surface-muted)]">
+                            {visibleFunds.map((f) => {
+                              const isArchived = f.deletedAt !== null;
+                              return (
+                                <tr key={f.id} className="hover:bg-[var(--theme-surface-soft)]">
+                                  <td className="py-3.5 px-4">
+                                    <p className="font-semibold text-[var(--theme-ink)]">{f.name}</p>
+                                    <p className="text-xs font-mono-tabular text-[var(--theme-ink-muted)] mt-0.5">
+                                      <span dir="ltr">{f.inviteCode}</span>
+                                    </p>
+                                  </td>
+                                  <td className="py-3.5 px-4">
+                                    <p className="text-xs font-medium text-[var(--theme-ink)]">{f.adminName}</p>
+                                    <p className="text-[11px] text-[var(--theme-ink-muted)]">
+                                      <span dir="ltr">{f.adminEmail}</span>
+                                    </p>
+                                  </td>
+                                  <td className="py-3.5 px-4 tabular-nums">
+                                    <p className="text-xs font-semibold text-[var(--theme-ink)]">
+                                      {formatNumber(f.memberCount, lang)}/{formatNumber(f.maxMembers, lang)}
+                                    </p>
+                                    <p className="text-[11px] text-[var(--theme-ink-muted)]">
+                                      {formatCurrency(f.contributionAmount, lang)}
+                                    </p>
+                                  </td>
+                                  <td className="py-3.5 px-4 tabular-nums text-xs text-[var(--theme-ink-secondary)]">
+                                    {formatNumber(f.drawCount, lang)}
+                                  </td>
+                                  <td className="py-3.5 px-4">
+                                    <span
+                                      className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap ${
+                                        isArchived
+                                          ? 'bg-[var(--theme-accent)]/14 text-[var(--theme-accent-strong)]'
+                                          : 'bg-[var(--theme-primary)]/12 text-[var(--theme-primary)]'
+                                      }`}
+                                    >
+                                      {isArchived ? sa.stateArchived : sa.stateActive}
+                                    </span>
+                                  </td>
+                                  <td className="py-3.5 px-4 text-end">
+                                    <div className="inline-flex items-center gap-2">
+                                      {isArchived ? (
+                                        <>
+                                          <button
+                                            type="button"
+                                            disabled={busy}
+                                            onClick={() => handleRestore(f)}
+                                            className="inline-flex items-center gap-1 min-h-[38px] px-3 rounded-lg border border-[var(--theme-primary)]/35 bg-[var(--theme-primary)]/10 text-xs font-semibold text-[var(--theme-primary)] hover:bg-[var(--theme-primary)]/15 whitespace-nowrap"
+                                          >
+                                            <ArchiveRestore className="w-3.5 h-3.5" aria-hidden="true" />
+                                            <span>{sa.restoreBtn}</span>
+                                          </button>
+                                          <button
+                                            type="button"
+                                            disabled={busy}
+                                            onClick={() => openRemovalConfirm(f, 'hard')}
+                                            className="inline-flex items-center gap-1 min-h-[38px] px-3 rounded-lg border border-[var(--theme-danger-border)] bg-[var(--theme-danger-bg)] text-xs font-semibold text-[var(--theme-danger-text)] hover:opacity-90 whitespace-nowrap"
+                                          >
+                                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                            <span>{sa.purgeBtn}</span>
+                                          </button>
+                                        </>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          disabled={busy}
+                                          onClick={() => openRemovalConfirm(f, 'soft')}
+                                          className="inline-flex items-center gap-1 min-h-[38px] px-3 rounded-lg border border-[var(--theme-danger-border)] bg-[var(--theme-danger-bg)] text-xs font-semibold text-[var(--theme-danger-text)] hover:opacity-90 whitespace-nowrap"
+                                        >
+                                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                          <span>{sa.removeBtn}</span>
+                                        </button>
+                                      )}
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      {/* Mobile Card List */}
+                      <div className="lg:hidden space-y-3">
                         {visibleFunds.map((f) => {
                           const isArchived = f.deletedAt !== null;
                           return (
-                            <tr key={f.id} className="hover:bg-[var(--theme-surface-soft)]">
-                              <td className="py-3.5 px-4">
-                                <p className="font-semibold text-[var(--theme-ink)]">{f.name}</p>
-                                <p className="text-xs font-mono-tabular text-[var(--theme-ink-muted)] mt-0.5">
-                                  <span dir="ltr">{f.inviteCode}</span>
-                                </p>
-                              </td>
-                              <td className="py-3.5 px-4">
-                                <p className="text-xs font-medium text-[var(--theme-ink)]">{f.adminName}</p>
-                                <p className="text-[11px] text-[var(--theme-ink-muted)]">
-                                  <span dir="ltr">{f.adminEmail}</span>
-                                </p>
-                              </td>
-                              <td className="py-3.5 px-4 tabular-nums">
-                                <p className="text-xs font-semibold text-[var(--theme-ink)]">
-                                  {formatNumber(f.memberCount, lang)}/{formatNumber(f.maxMembers, lang)}
-                                </p>
-                                <p className="text-[11px] text-[var(--theme-ink-muted)]">
-                                  {formatCurrency(f.contributionAmount, lang)}
-                                </p>
-                              </td>
-                              <td className="py-3.5 px-4 tabular-nums text-xs text-[var(--theme-ink-secondary)]">
-                                {formatNumber(f.drawCount, lang)}
-                              </td>
-                              <td className="py-3.5 px-4">
+                            <article
+                              key={f.id}
+                              className="bg-[var(--theme-surface-card)] border border-[var(--theme-border)] rounded-2xl p-4 space-y-3"
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                  <h3 className="text-sm font-bold text-[var(--theme-ink)] truncate">{f.name}</h3>
+                                  <p className="text-xs text-[var(--theme-ink-muted)] mt-0.5">
+                                    {f.adminName} · <span className="font-mono-tabular" dir="ltr">{f.inviteCode}</span>
+                                  </p>
+                                </div>
                                 <span
-                                  className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap ${
+                                  className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 ${
                                     isArchived
                                       ? 'bg-[var(--theme-accent)]/14 text-[var(--theme-accent-strong)]'
                                       : 'bg-[var(--theme-primary)]/12 text-[var(--theme-primary)]'
@@ -643,123 +1013,56 @@ export function SuperAdminConsole({
                                 >
                                   {isArchived ? sa.stateArchived : sa.stateActive}
                                 </span>
-                              </td>
-                              <td className="py-3.5 px-4 text-end">
-                                <div className="inline-flex items-center gap-2">
-                                  {isArchived ? (
-                                    <>
-                                      <button
-                                        type="button"
-                                        disabled={busy}
-                                        onClick={() => handleRestore(f)}
-                                        className="inline-flex items-center gap-1 min-h-[38px] px-3 rounded-lg border border-[var(--theme-primary)]/35 bg-[var(--theme-primary)]/10 text-xs font-semibold text-[var(--theme-primary)] hover:bg-[var(--theme-primary)]/15 whitespace-nowrap"
-                                      >
-                                        <ArchiveRestore className="w-3.5 h-3.5" aria-hidden="true" />
-                                        <span>{sa.restoreBtn}</span>
-                                      </button>
-                                      <button
-                                        type="button"
-                                        disabled={busy}
-                                        onClick={() => openRemovalConfirm(f, 'hard')}
-                                        className="inline-flex items-center gap-1 min-h-[38px] px-3 rounded-lg border border-[var(--theme-danger-border)] bg-[var(--theme-danger-bg)] text-xs font-semibold text-[var(--theme-danger-text)] hover:opacity-90 whitespace-nowrap"
-                                      >
-                                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                                        <span>{sa.purgeBtn}</span>
-                                      </button>
-                                    </>
-                                  ) : (
+                              </div>
+
+                              <div className="flex items-center justify-between text-xs text-[var(--theme-ink-secondary)] tabular-nums pt-1 border-t border-[var(--theme-surface-muted)]">
+                                <span>{formatCurrency(f.contributionAmount, lang)}</span>
+                                <span>
+                                  {formatNumber(f.memberCount, lang)}/{formatNumber(f.maxMembers, lang)} ·{' '}
+                                  {formatNumber(f.drawCount, lang)} {sa.colDraws}
+                                </span>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-2 pt-1">
+                                {isArchived ? (
+                                  <>
                                     <button
                                       type="button"
                                       disabled={busy}
-                                      onClick={() => openRemovalConfirm(f, 'soft')}
-                                      className="inline-flex items-center gap-1 min-h-[38px] px-3 rounded-lg border border-[var(--theme-danger-border)] bg-[var(--theme-danger-bg)] text-xs font-semibold text-[var(--theme-danger-text)] hover:opacity-90 whitespace-nowrap"
+                                      onClick={() => handleRestore(f)}
+                                      className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-[var(--theme-primary)]/35 bg-[var(--theme-primary)]/10 text-xs font-semibold text-[var(--theme-primary)]"
                                     >
-                                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                                      <span>{sa.removeBtn}</span>
+                                      <ArchiveRestore className="w-4 h-4" aria-hidden="true" />
+                                      <span>{sa.restoreBtn}</span>
                                     </button>
-                                  )}
-                                </div>
-                              </td>
-                            </tr>
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() => openRemovalConfirm(f, 'hard')}
+                                      className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-[var(--theme-danger-border)] bg-[var(--theme-danger-bg)] text-xs font-semibold text-[var(--theme-danger-text)]"
+                                    >
+                                      <Trash2 className="w-4 h-4" aria-hidden="true" />
+                                      <span>{sa.purgeBtn}</span>
+                                    </button>
+                                  </>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => openRemovalConfirm(f, 'soft')}
+                                    className="w-full inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-[var(--theme-danger-border)] bg-[var(--theme-danger-bg)] text-xs font-semibold text-[var(--theme-danger-text)]"
+                                  >
+                                    <Trash2 className="w-4 h-4" aria-hidden="true" />
+                                    <span>{sa.removeBtn}</span>
+                                  </button>
+                                )}
+                              </div>
+                            </article>
                           );
                         })}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  {/* Mobile Card List */}
-                  <div className="lg:hidden space-y-3">
-                    {visibleFunds.map((f) => {
-                      const isArchived = f.deletedAt !== null;
-                      return (
-                        <article
-                          key={f.id}
-                          className="bg-[var(--theme-surface-card)] border border-[var(--theme-border)] rounded-2xl p-4 space-y-3"
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <h3 className="text-sm font-bold text-[var(--theme-ink)] truncate">{f.name}</h3>
-                              <p className="text-xs text-[var(--theme-ink-muted)] mt-0.5">
-                                {f.adminName} · <span className="font-mono-tabular" dir="ltr">{f.inviteCode}</span>
-                              </p>
-                            </div>
-                            <span
-                              className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 ${
-                                isArchived
-                                  ? 'bg-[var(--theme-accent)]/14 text-[var(--theme-accent-strong)]'
-                                  : 'bg-[var(--theme-primary)]/12 text-[var(--theme-primary)]'
-                              }`}
-                            >
-                              {isArchived ? sa.stateArchived : sa.stateActive}
-                            </span>
-                          </div>
-
-                          <div className="flex items-center justify-between text-xs text-[var(--theme-ink-secondary)] tabular-nums pt-1 border-t border-[var(--theme-surface-muted)]">
-                            <span>{formatCurrency(f.contributionAmount, lang)}</span>
-                            <span>
-                              {formatNumber(f.memberCount, lang)}/{formatNumber(f.maxMembers, lang)} ·{' '}
-                              {formatNumber(f.drawCount, lang)} {sa.colDraws}
-                            </span>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-2 pt-1">
-                            {isArchived ? (
-                              <>
-                                <button
-                                  type="button"
-                                  disabled={busy}
-                                  onClick={() => handleRestore(f)}
-                                  className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-[var(--theme-primary)]/35 bg-[var(--theme-primary)]/10 text-xs font-semibold text-[var(--theme-primary)]"
-                                >
-                                  <ArchiveRestore className="w-4 h-4" aria-hidden="true" />
-                                  <span>{sa.restoreBtn}</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={busy}
-                                  onClick={() => openRemovalConfirm(f, 'hard')}
-                                  className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-[var(--theme-danger-border)] bg-[var(--theme-danger-bg)] text-xs font-semibold text-[var(--theme-danger-text)]"
-                                >
-                                  <Trash2 className="w-4 h-4" aria-hidden="true" />
-                                  <span>{sa.purgeBtn}</span>
-                                </button>
-                              </>
-                            ) : (
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => openRemovalConfirm(f, 'soft')}
-                                className="w-full inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-[var(--theme-danger-border)] bg-[var(--theme-danger-bg)] text-xs font-semibold text-[var(--theme-danger-text)]"
-                              >
-                                <Trash2 className="w-4 h-4" aria-hidden="true" />
-                                <span>{sa.removeBtn}</span>
-                              </button>
-                            )}
-                          </div>
-                        </article>
-                      );
-                    })}
-                  </div>
+                      </div>
+                    </>
+                  )}
                 </>
               )}
 

@@ -228,10 +228,80 @@ export function filterSuperAdminFunds(
 }
 
 export const SUPER_ADMIN_EMAIL = 'fuadmodaresirad@gmail.com';
+export const DEFAULT_FREE_MAX_FUNDS = 1;
+export const MAX_FUND_LIMIT_REQUEST = 50;
+export const MIN_LIMIT_REQUEST_REASON_LEN = 5;
+export const MAX_LIMIT_REQUEST_REASON_LEN = 400;
 
 export function isSuperAdminEmail(email: string | null | undefined): boolean {
   if (typeof email !== 'string') return false;
   return email.trim().toLowerCase() === SUPER_ADMIN_EMAIL;
+}
+
+export function computeEffectiveFundLimit(
+  maxFundsFromDb: number | null | undefined,
+  email: string | null | undefined
+): { isUnlimited: boolean; maxFunds: number } {
+  if (isSuperAdminEmail(email)) {
+    return { isUnlimited: true, maxFunds: 999 };
+  }
+  const parsed = Number(maxFundsFromDb);
+  const normalized = Number.isFinite(parsed)
+    ? Math.max(DEFAULT_FREE_MAX_FUNDS, Math.floor(parsed))
+    : DEFAULT_FREE_MAX_FUNDS;
+  return { isUnlimited: false, maxFunds: normalized };
+}
+
+export function canAdminCreateAnotherFund(
+  activeAdminFundCount: number,
+  maxFundsFromDb: number | null | undefined,
+  email: string | null | undefined
+): boolean {
+  const { isUnlimited, maxFunds } = computeEffectiveFundLimit(maxFundsFromDb, email);
+  if (isUnlimited) return true;
+  const safeActiveCount = Number.isFinite(activeAdminFundCount)
+    ? Math.max(0, Math.floor(activeAdminFundCount))
+    : 0;
+  return safeActiveCount < maxFunds;
+}
+
+export type FundLimitRequestValidationResult =
+  | { ok: true; requestedLimit: number; reason: string }
+  | {
+      ok: false;
+      errorCode: 'INVALID_LIMIT' | 'LIMIT_NOT_HIGHER' | 'REASON_TOO_SHORT' | 'REASON_TOO_LONG';
+    };
+
+export function validateFundLimitRequestInput(input: {
+  requestedLimit: unknown;
+  reason: unknown;
+  currentLimit?: number;
+}): FundLimitRequestValidationResult {
+  const numericLimit = Number(input.requestedLimit);
+  if (
+    !Number.isInteger(numericLimit) ||
+    numericLimit < 2 ||
+    numericLimit > MAX_FUND_LIMIT_REQUEST
+  ) {
+    return { ok: false, errorCode: 'INVALID_LIMIT' };
+  }
+  if (
+    typeof input.currentLimit === 'number' &&
+    Number.isFinite(input.currentLimit) &&
+    numericLimit <= input.currentLimit
+  ) {
+    return { ok: false, errorCode: 'LIMIT_NOT_HIGHER' };
+  }
+
+  const rawReason = typeof input.reason === 'string' ? input.reason.trim().replace(/\s+/g, ' ') : '';
+  if (rawReason.length < MIN_LIMIT_REQUEST_REASON_LEN) {
+    return { ok: false, errorCode: 'REASON_TOO_SHORT' };
+  }
+  if (rawReason.length > MAX_LIMIT_REQUEST_REASON_LEN) {
+    return { ok: false, errorCode: 'REASON_TOO_LONG' };
+  }
+
+  return { ok: true, requestedLimit: numericLimit, reason: rawReason };
 }
 
 export function canAdminDeleteFund(

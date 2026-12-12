@@ -47,6 +47,7 @@ const POSTGRES_SCHEMA_STATEMENTS = [
     salt TEXT NOT NULL,
     is_demo INTEGER NOT NULL DEFAULT 0,
     theme TEXT NOT NULL DEFAULT 'obsidian',
+    max_funds INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL
   )`,
   `CREATE TABLE IF NOT EXISTS sessions (
@@ -150,10 +151,23 @@ const POSTGRES_SCHEMA_STATEMENTS = [
     actor_user_id TEXT DEFAULT NULL,
     created_at TEXT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS fund_limit_requests (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    requested_limit INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+    approved_limit INTEGER DEFAULT NULL,
+    review_note TEXT NOT NULL DEFAULT '',
+    reviewed_by_label TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    reviewed_at TEXT DEFAULT NULL
+  )`,
   `ALTER TABLE funds ADD COLUMN IF NOT EXISTS deleted_at TEXT DEFAULT NULL`,
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS theme TEXT NOT NULL DEFAULT 'obsidian'`,
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS bio TEXT NOT NULL DEFAULT ''`,
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT NOT NULL DEFAULT ''`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS max_funds INTEGER NOT NULL DEFAULT 1`,
   `ALTER TABLE sessions ADD COLUMN IF NOT EXISTS active_role TEXT DEFAULT NULL`,
   `ALTER TABLE memberships ADD COLUMN IF NOT EXISTS invite_code TEXT NOT NULL DEFAULT ''`,
   `CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id)`,
@@ -162,6 +176,7 @@ const POSTGRES_SCHEMA_STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS idx_contributions_fund_cycle_period ON contributions(fund_id, cycle_number, period_number)`,
   `CREATE INDEX IF NOT EXISTS idx_draws_fund_id ON draws(fund_id)`,
   `CREATE INDEX IF NOT EXISTS idx_realtime_events_created_at ON realtime_events(created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_fund_limit_requests_user_status ON fund_limit_requests(user_id, status, created_at)`,
 ];
 
 let pgPool: pg.Pool | null = null;
@@ -305,6 +320,7 @@ async function initSqlite(): Promise<void> {
       salt TEXT NOT NULL,
       is_demo INTEGER NOT NULL DEFAULT 0,
       theme TEXT NOT NULL DEFAULT 'obsidian',
+      max_funds INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL
     );
 
@@ -430,7 +446,22 @@ async function initSqlite(): Promise<void> {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS fund_limit_requests (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      requested_limit INTEGER NOT NULL,
+      reason TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+      approved_limit INTEGER DEFAULT NULL,
+      review_note TEXT NOT NULL DEFAULT '',
+      reviewed_by_label TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      reviewed_at TEXT DEFAULT NULL,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
     CREATE INDEX IF NOT EXISTS idx_realtime_events_created_at ON realtime_events(created_at);
+    CREATE INDEX IF NOT EXISTS idx_fund_limit_requests_user_status ON fund_limit_requests(user_id, status, created_at);
   `);
 
   const fundColumns = db.prepare('PRAGMA table_info(funds)').all() as Array<{ name: string }>;
@@ -447,6 +478,9 @@ async function initSqlite(): Promise<void> {
   }
   if (!userColumns.some((c) => c.name === 'avatar_url')) {
     db.exec("ALTER TABLE users ADD COLUMN avatar_url TEXT NOT NULL DEFAULT ''");
+  }
+  if (!userColumns.some((c) => c.name === 'max_funds')) {
+    db.exec('ALTER TABLE users ADD COLUMN max_funds INTEGER NOT NULL DEFAULT 1');
   }
 
   const sessionColumns = db.prepare('PRAGMA table_info(sessions)').all() as Array<{ name: string }>;

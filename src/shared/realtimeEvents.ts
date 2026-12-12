@@ -11,7 +11,8 @@ export type RealtimeEventKind =
   | 'profile'
   | 'fund_created'
   | 'fund_deleted'
-  | 'fund_restored';
+  | 'fund_restored'
+  | 'quota_updated';
 
 export interface RealtimeEventMessage {
   seq?: number;
@@ -35,6 +36,7 @@ const VALID_EVENT_KINDS = new Set<string>([
   'fund_created',
   'fund_deleted',
   'fund_restored',
+  'quota_updated',
 ]);
 
 export function parseRealtimeEventPayload(raw: string): RealtimeEventMessage | null {

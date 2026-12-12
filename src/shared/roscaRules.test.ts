@@ -2,12 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildLotteryCommitmentPayload,
+  canAdminCreateAnotherFund,
   canAdminDeleteFund,
   canManageFundMembers,
   canViewFundInRole,
   caretIndexAfterFormatting,
+  computeEffectiveFundLimit,
   computeFundProgress,
   countOpenMemberSlots,
+  DEFAULT_FREE_MAX_FUNDS,
   deriveMemberDisplayStatus,
   filterSuperAdminFunds,
   formatCurrency,
@@ -21,6 +24,7 @@ import {
   resolveDrawSelection,
   SUPER_ADMIN_EMAIL,
   toPersianDigits,
+  validateFundLimitRequestInput,
 } from './roscaRules';
 import {
   DEFAULT_THEME_ID,
@@ -423,4 +427,74 @@ test('isSuperAdminEmail restricts super admin strictly to designated Gmail and c
   assert.equal(canAdminDeleteFund({ adminId: 'user-1' }, 'user-1', 'member'), false);
   assert.equal(canAdminDeleteFund({ adminId: 'user-1' }, 'user-1', null), false);
   assert.equal(canAdminDeleteFund(null, 'user-1', 'admin'), false);
+});
+
+test('computeEffectiveFundLimit and canAdminCreateAnotherFund enforce free-tier 1-fund cap and super admin bypass', () => {
+  assert.equal(DEFAULT_FREE_MAX_FUNDS, 1);
+  assert.deepEqual(computeEffectiveFundLimit(null, 'user@example.com'), {
+    isUnlimited: false,
+    maxFunds: 1,
+  });
+  assert.deepEqual(computeEffectiveFundLimit(0, 'user@example.com'), {
+    isUnlimited: false,
+    maxFunds: 1,
+  });
+  assert.deepEqual(computeEffectiveFundLimit(4, 'user@example.com'), {
+    isUnlimited: false,
+    maxFunds: 4,
+  });
+  assert.deepEqual(computeEffectiveFundLimit(1, SUPER_ADMIN_EMAIL), {
+    isUnlimited: true,
+    maxFunds: 999,
+  });
+
+  // Regular free user can create 1st fund, blocked on 2nd
+  assert.equal(canAdminCreateAnotherFund(0, 1, 'user@example.com'), true);
+  assert.equal(canAdminCreateAnotherFund(1, 1, 'user@example.com'), false);
+  // Approved user with max_funds=3 can create up to 3 funds
+  assert.equal(canAdminCreateAnotherFund(1, 3, 'user@example.com'), true);
+  assert.equal(canAdminCreateAnotherFund(2, 3, 'user@example.com'), true);
+  assert.equal(canAdminCreateAnotherFund(3, 3, 'user@example.com'), false);
+  // Super admin email is unrestricted
+  assert.equal(canAdminCreateAnotherFund(25, 1, SUPER_ADMIN_EMAIL), true);
+});
+
+test('validateFundLimitRequestInput validates integer bounds, current limit progression, and reason text', () => {
+  assert.deepEqual(
+    validateFundLimitRequestInput({
+      requestedLimit: 3,
+      reason: '  نیاز به ایجاد   صندوق خانوادگی و همکاران  ',
+      currentLimit: 1,
+    }),
+    {
+      ok: true,
+      requestedLimit: 3,
+      reason: 'نیاز به ایجاد صندوق خانوادگی و همکاران',
+    }
+  );
+
+  assert.deepEqual(
+    validateFundLimitRequestInput({ requestedLimit: 1, reason: 'Valid reason here', currentLimit: 1 }),
+    { ok: false, errorCode: 'INVALID_LIMIT' }
+  );
+  assert.deepEqual(
+    validateFundLimitRequestInput({ requestedLimit: 51, reason: 'Valid reason here' }),
+    { ok: false, errorCode: 'INVALID_LIMIT' }
+  );
+  assert.deepEqual(
+    validateFundLimitRequestInput({ requestedLimit: 2.5, reason: 'Valid reason here' }),
+    { ok: false, errorCode: 'INVALID_LIMIT' }
+  );
+  assert.deepEqual(
+    validateFundLimitRequestInput({ requestedLimit: 3, reason: 'Valid reason here', currentLimit: 3 }),
+    { ok: false, errorCode: 'LIMIT_NOT_HIGHER' }
+  );
+  assert.deepEqual(
+    validateFundLimitRequestInput({ requestedLimit: 3, reason: 'abc' }),
+    { ok: false, errorCode: 'REASON_TOO_SHORT' }
+  );
+  assert.deepEqual(
+    validateFundLimitRequestInput({ requestedLimit: 3, reason: 'x'.repeat(401) }),
+    { ok: false, errorCode: 'REASON_TOO_LONG' }
+  );
 });

@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
   Bell,
+  Clock,
   Globe,
+  Layers,
   LogOut,
   Pencil,
   Plus,
@@ -14,7 +16,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { api } from './lib/api';
+import { api, ApiError } from './lib/api';
 import { connectRealtimeClient } from './lib/realtime';
 import { getCopy } from './shared/i18n';
 import {
@@ -37,6 +39,7 @@ import type {
   FundSummary,
   Language,
   ThemePresetId,
+  UserFundQuota,
   UserProfile,
 } from './shared/types';
 import { AuthView } from './components/AuthView';
@@ -51,6 +54,7 @@ import { AppPortfolioSection } from './components/AppPortfolioSection';
 // Assistant section is temporarily hidden from the UI (component and backend /api/ai/chat remain preserved for future re-enable).
 // import { AiAssistantSection } from './components/AiAssistantSection';
 import { CreateFundModal, DeleteFundModal, JoinFundModal } from './components/FundModals';
+import { FundLimitRequestModal } from './components/FundLimitRequestModal';
 import { ProfileModal } from './components/ProfileModal';
 import { SuperAdminConsole } from './components/SuperAdminConsole';
 import { ThemePalettePicker } from './components/ThemePalettePicker';
@@ -81,6 +85,9 @@ export default function App() {
   const [joinOpen, setJoinOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [superAdminOpen, setSuperAdminOpen] = useState(false);
+  const [limitModalOpen, setLimitModalOpen] = useState(false);
+  const [limitModalTriggeredByCreate, setLimitModalTriggeredByCreate] = useState(false);
+  const [fundQuota, setFundQuota] = useState<UserFundQuota | null>(null);
   const [deleteFundTarget, setDeleteFundTarget] = useState<{ id: string; name: string } | null>(null);
   const [pendingInviteCode, setPendingInviteCode] = useState('');
   const [lastDrawResult, setLastDrawResult] = useState<DrawRecord | null>(null);
@@ -135,27 +142,43 @@ export default function App() {
     }
   }, []);
 
-  const refreshFunds = useCallback(async (preferredFundId?: string | null) => {
-    const res = await api.listFunds();
-    setFunds(res.funds);
-    const nextId =
-      preferredFundId && res.funds.some((f) => f.id === preferredFundId)
-        ? preferredFundId
-        : res.funds[0]?.id ?? null;
-    setSelectedFundId(nextId);
-
-    if (nextId) {
-      setLoadingFund(true);
-      try {
-        const detail = await api.getFund(nextId);
-        setSelectedFund(detail.fund);
-      } finally {
-        setLoadingFund(false);
-      }
-    } else {
-      setSelectedFund(null);
+  const refreshFundQuota = useCallback(async () => {
+    try {
+      const res = await api.getFundQuota();
+      setFundQuota(res.quota);
+    } catch {
+      // Ignore transient quota refresh failures
     }
   }, []);
+
+  const refreshFunds = useCallback(
+    async (preferredFundId?: string | null) => {
+      const res = await api.listFunds();
+      setFunds(res.funds);
+      const nextId =
+        preferredFundId && res.funds.some((f) => f.id === preferredFundId)
+          ? preferredFundId
+          : res.funds[0]?.id ?? null;
+      setSelectedFundId(nextId);
+
+      if (nextId) {
+        setLoadingFund(true);
+        try {
+          const detail = await api.getFund(nextId);
+          setSelectedFund(detail.fund);
+        } finally {
+          setLoadingFund(false);
+        }
+      } else {
+        setSelectedFund(null);
+      }
+
+      if (userRef.current?.activeRole === 'admin') {
+        await refreshFundQuota();
+      }
+    },
+    [refreshFundQuota]
+  );
 
   useEffect(() => {
     let active = true;
@@ -167,6 +190,7 @@ export default function App() {
         if (me.user) {
           setTheme(resolveThemePreset(me.user.theme));
           if (me.user.activeRole) {
+            userRef.current = me.user;
             await refreshFunds();
           }
         }
@@ -207,6 +231,8 @@ export default function App() {
       text = currentCopy.invite;
     } else if (event.kind === 'profile') {
       text = currentCopy.profile;
+    } else if (event.kind === 'quota_updated') {
+      text = currentCopy.quotaUpdated;
     }
 
     if (liveNoticeTimerRef.current !== null) {
@@ -228,6 +254,13 @@ export default function App() {
       const activeUser = userRef.current;
       if (!activeUser?.activeRole) return;
       try {
+        if (activeUser.activeRole === 'admin' && (!event || event.kind === 'quota_updated' || event.fundId === '*')) {
+          await refreshFundQuota();
+        }
+        if (event?.kind === 'quota_updated') {
+          return;
+        }
+
         const listRes = await api.listFunds();
         setFunds(listRes.funds);
 
@@ -271,7 +304,7 @@ export default function App() {
         // Ignore transient sync errors
       }
     },
-    []
+    [refreshFundQuota]
   );
 
   useEffect(() => {
@@ -310,11 +343,13 @@ export default function App() {
   };
 
   const handleAuthenticated = async (authedUser: UserProfile) => {
+    userRef.current = authedUser;
     setUser(authedUser);
     setTheme(resolveThemePreset(authedUser.theme));
     setFunds([]);
     setSelectedFundId(null);
     setSelectedFund(null);
+    setFundQuota(null);
     setLastDrawResult(null);
     setActiveTab('overview');
     if (authedUser.activeRole) {
@@ -327,10 +362,12 @@ export default function App() {
     setActionError(null);
     try {
       const res = await api.selectRole(role);
+      userRef.current = res.user;
       setUser(res.user);
       setFunds([]);
       setSelectedFundId(null);
       setSelectedFund(null);
+      setFundQuota(null);
       setLastDrawResult(null);
       setActiveTab('overview');
       await refreshFunds();
@@ -376,11 +413,27 @@ export default function App() {
     setFunds([]);
     setSelectedFundId(null);
     setSelectedFund(null);
+    setFundQuota(null);
     setLastDrawResult(null);
     setCreateOpen(false);
     setJoinOpen(false);
+    setLimitModalOpen(false);
     setDeleteFundTarget(null);
     setSuperAdminOpen(false);
+  };
+
+  const handleOpenCreateOrLimit = () => {
+    if (fundQuota && !fundQuota.canCreateMore) {
+      setLimitModalTriggeredByCreate(true);
+      setLimitModalOpen(true);
+      return;
+    }
+    setCreateOpen(true);
+  };
+
+  const handleOpenLimitPanel = () => {
+    setLimitModalTriggeredByCreate(false);
+    setLimitModalOpen(true);
   };
 
   const handleCreateFund = async (payload: {
@@ -391,12 +444,32 @@ export default function App() {
     startDate: string;
     maxMembers: number;
   }) => {
-    const res = await api.createFund(payload);
-    setSelectedFund(res.fund);
-    setSelectedFundId(res.fund.id);
-    const listRes = await api.listFunds();
-    setFunds(listRes.funds);
-    setActiveTab('overview');
+    try {
+      const res = await api.createFund(payload);
+      setSelectedFund(res.fund);
+      setSelectedFundId(res.fund.id);
+      if (res.quota) {
+        setFundQuota(res.quota);
+      } else {
+        await refreshFundQuota();
+      }
+      const listRes = await api.listFunds();
+      setFunds(listRes.funds);
+      setActiveTab('overview');
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'FUND_LIMIT_REACHED') {
+        if (err.quota) {
+          setFundQuota(err.quota);
+        } else {
+          await refreshFundQuota();
+        }
+        setCreateOpen(false);
+        setLimitModalTriggeredByCreate(true);
+        setLimitModalOpen(true);
+        return;
+      }
+      throw err;
+    }
   };
 
   const handleDeleteFund = async (fundId: string, confirmName: string) => {
@@ -619,7 +692,7 @@ export default function App() {
         activeRole={activeRole}
         activeTab={activeTab}
         onSelectTab={setActiveTab}
-        onCreateFund={() => setCreateOpen(true)}
+        onCreateFund={handleOpenCreateOrLimit}
         onJoinFund={() => setJoinOpen(true)}
       />
 
@@ -638,7 +711,7 @@ export default function App() {
                 {activeRole === 'admin' ? (
                   <button
                     type="button"
-                    onClick={() => setCreateOpen(true)}
+                    onClick={handleOpenCreateOrLimit}
                     className="text-xs font-semibold text-[var(--theme-primary)] hover:underline whitespace-nowrap"
                   >
                     {t.actions.createFund}
@@ -713,6 +786,39 @@ export default function App() {
                       </div>
                     );
                   })}
+                </div>
+              )}
+
+              {activeRole === 'admin' && fundQuota && !fundQuota.isUnlimited && (
+                <div className="pt-3 border-t border-[var(--theme-surface-muted)] space-y-2">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="text-[var(--theme-ink-muted)]">{t.fundLimit.quotaTitle}</span>
+                    <span className="font-semibold text-[var(--theme-ink)] tabular-nums">
+                      {formatNumber(fundQuota.activeAdminFunds, lang)} {t.fundLimit.usageOf}{' '}
+                      {formatNumber(fundQuota.maxFunds, lang)} {t.fundLimit.fundsUnit}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleOpenLimitPanel}
+                    className={`w-full inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap ${
+                      fundQuota.latestRequest?.status === 'pending'
+                        ? 'border-[var(--theme-accent)]/45 bg-[var(--theme-accent)]/12 text-[var(--theme-accent-strong)] hover:bg-[var(--theme-accent)]/18'
+                        : 'border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-[var(--theme-ink)] hover:bg-[var(--theme-surface-alt)]'
+                    }`}
+                  >
+                    {fundQuota.latestRequest?.status === 'pending' ? (
+                      <>
+                        <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>{t.fundLimit.pendingTitle}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Layers className="w-3.5 h-3.5 text-[var(--theme-primary)] shrink-0" aria-hidden="true" />
+                        <span>{t.fundLimit.requestMoreBtn}</span>
+                      </>
+                    )}
+                  </button>
                 </div>
               )}
             </section>
@@ -912,6 +1018,38 @@ export default function App() {
                   </select>
                 </div>
               )}
+
+              {activeRole === 'admin' && fundQuota && !fundQuota.isUnlimited && (
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--theme-surface-muted)]">
+                  <span className="text-xs text-[var(--theme-ink-muted)] tabular-nums">
+                    {t.fundLimit.quotaTitle}:{' '}
+                    <strong className="text-[var(--theme-ink)]">
+                      {formatNumber(fundQuota.activeAdminFunds, lang)}/{formatNumber(fundQuota.maxFunds, lang)}
+                    </strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleOpenLimitPanel}
+                    className={`inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-xl border text-xs font-semibold whitespace-nowrap ${
+                      fundQuota.latestRequest?.status === 'pending'
+                        ? 'border-[var(--theme-accent)]/45 bg-[var(--theme-accent)]/12 text-[var(--theme-accent-strong)]'
+                        : 'border-[var(--theme-border-strong)] bg-[var(--theme-surface-soft)] text-[var(--theme-ink)]'
+                    }`}
+                  >
+                    {fundQuota.latestRequest?.status === 'pending' ? (
+                      <>
+                        <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>{t.fundLimit.pendingTitle}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Layers className="w-3.5 h-3.5 text-[var(--theme-primary)] shrink-0" aria-hidden="true" />
+                        <span>{t.fundLimit.requestMoreBtn}</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
             </div>
 
             {liveNotice && (
@@ -966,7 +1104,7 @@ export default function App() {
                 variant="workspace"
                 activeRole={activeRole}
                 onPrimaryAction={() =>
-                  activeRole === 'admin' ? setCreateOpen(true) : setJoinOpen(true)
+                  activeRole === 'admin' ? handleOpenCreateOrLimit() : setJoinOpen(true)
                 }
                 onSecondaryAction={() => setActiveTab('overview')}
               />
@@ -995,7 +1133,7 @@ export default function App() {
                   {activeRole === 'admin' ? (
                     <button
                       type="button"
-                      onClick={() => setCreateOpen(true)}
+                      onClick={handleOpenCreateOrLimit}
                       className="inline-flex items-center gap-1.5 min-h-[44px] px-5 rounded-xl bg-[var(--theme-primary)] text-[var(--theme-on-primary)] text-sm font-semibold hover:bg-[var(--theme-primary-hover)]"
                     >
                       <Plus className="w-4 h-4" aria-hidden="true" />
@@ -1093,6 +1231,16 @@ export default function App() {
         fund={deleteFundTarget}
         onClose={() => setDeleteFundTarget(null)}
         onConfirmDelete={handleDeleteFund}
+      />
+
+      <FundLimitRequestModal
+        lang={lang}
+        open={limitModalOpen}
+        quota={fundQuota}
+        triggeredByLimitReached={limitModalTriggeredByCreate}
+        onClose={() => setLimitModalOpen(false)}
+        onQuotaUpdated={(nextQuota) => setFundQuota(nextQuota)}
+        onProceedCreateFund={() => setCreateOpen(true)}
       />
 
       {canAccessSuperAdmin && (

@@ -8,8 +8,12 @@ import {
   type DbExecutor,
 } from './dbClient.ts';
 import {
+  canAdminCreateAnotherFund,
   canViewFundInRole,
+  computeEffectiveFundLimit,
+  DEFAULT_FREE_MAX_FUNDS,
   deriveMemberDisplayStatus,
+  isSuperAdminEmail,
   isValidAppRole,
   normalizeInviteCode,
 } from '../src/shared/roscaRules.ts';
@@ -21,11 +25,14 @@ import type {
   ContributionStatus,
   DrawRecord,
   FundDetail,
+  FundLimitRequestRecord,
+  FundLimitRequestStatus,
   FundMemberDetail,
   FundPeriod,
   FundSummary,
   MemberInviteRecord,
   ThemePresetId,
+  UserFundQuota,
   UserProfile,
 } from '../src/shared/types.ts';
 import type {
@@ -384,8 +391,26 @@ export async function createFundWithAdmin(params: {
   maxMembers: number;
   adminUserId: string;
   createdAt: string;
-}): Promise<FundDetail | null> {
-  await withTransaction(async (tx) => {
+}): Promise<
+  | { ok: true; fund: FundDetail | null }
+  | { ok: false; code: 'LIMIT_REACHED'; quota: UserFundQuota }
+> {
+  const txResult = await withTransaction(async (tx) => {
+    // Acquire write lock on the admin's user row before counting active funds so concurrent requests cannot bypass quota.
+    await tx.run('UPDATE users SET max_funds = max_funds WHERE id = ?', params.adminUserId);
+    const userRow = await tx.get<{ email: string; max_funds: number | string }>(
+      'SELECT email, max_funds FROM users WHERE id = ?',
+      params.adminUserId
+    );
+    const activeCountRow = await tx.get<{ cnt: number | string }>(
+      'SELECT COUNT(*) as cnt FROM funds WHERE admin_id = ? AND deleted_at IS NULL',
+      params.adminUserId
+    );
+    const activeCount = Number(activeCountRow?.cnt ?? 0);
+    if (!canAdminCreateAnotherFund(activeCount, Number(userRow?.max_funds ?? DEFAULT_FREE_MAX_FUNDS), userRow?.email)) {
+      return { ok: false as const };
+    }
+
     const internalFundCode = await generateUniqueInviteCode('FND', tx);
     await tx.run(
       `INSERT INTO funds (id, name, description, contribution_amount, period, start_date, max_members, invite_code, admin_id, current_cycle, current_period, status, created_at)
@@ -420,9 +445,16 @@ export async function createFundWithAdmin(params: {
       params.adminUserId,
       params.contributionAmount
     );
+    return { ok: true as const };
   });
 
-  return getFundDetailForUser(params.fundId, params.adminUserId, 'admin');
+  if (!txResult.ok) {
+    const quota = await getUserFundQuota(params.adminUserId);
+    return { ok: false, code: 'LIMIT_REACHED', quota };
+  }
+
+  const fund = await getFundDetailForUser(params.fundId, params.adminUserId, 'admin');
+  return { ok: true, fund };
 }
 
 export async function getFundDetailForUser(
@@ -1903,4 +1935,265 @@ export async function listRealtimeEventsSince(
   }
 
   return { latestSeq, events };
+}
+
+type LimitRequestJoinedRow = {
+  id: string;
+  user_id: string;
+  user_name: string;
+  user_email: string;
+  current_active_funds: number | string;
+  current_max_funds: number | string;
+  requested_limit: number | string;
+  reason: string;
+  status: FundLimitRequestStatus;
+  approved_limit: number | string | null;
+  review_note: string;
+  reviewed_by_label: string;
+  created_at: string;
+  reviewed_at: string | null;
+};
+
+function mapFundLimitRequestRow(r: LimitRequestJoinedRow): FundLimitRequestRecord {
+  return {
+    id: r.id,
+    userId: r.user_id,
+    userName: r.user_name,
+    userEmail: r.user_email,
+    currentActiveFunds: Number(r.current_active_funds ?? 0),
+    currentMaxFunds: Math.max(DEFAULT_FREE_MAX_FUNDS, Number(r.current_max_funds ?? DEFAULT_FREE_MAX_FUNDS)),
+    requestedLimit: Number(r.requested_limit),
+    reason: r.reason,
+    status: r.status,
+    approvedLimit: r.approved_limit !== null && r.approved_limit !== undefined ? Number(r.approved_limit) : null,
+    reviewNote: r.review_note ?? '',
+    reviewedByLabel: r.reviewed_by_label ?? '',
+    createdAt: r.created_at,
+    reviewedAt: r.reviewed_at ?? null,
+  };
+}
+
+export async function getUserFundQuota(userId: string): Promise<UserFundQuota> {
+  const userRow = await dbGet<{ email: string; max_funds: number | string }>(
+    'SELECT email, max_funds FROM users WHERE id = ?',
+    userId
+  );
+  const countRow = await dbGet<{ cnt: number | string }>(
+    'SELECT COUNT(*) as cnt FROM funds WHERE admin_id = ? AND deleted_at IS NULL',
+    userId
+  );
+  const latestRow = await dbGet<LimitRequestJoinedRow>(
+    `SELECT r.id, r.user_id, u.name as user_name, u.email as user_email,
+            (SELECT COUNT(*) FROM funds f WHERE f.admin_id = r.user_id AND f.deleted_at IS NULL) as current_active_funds,
+            u.max_funds as current_max_funds,
+            r.requested_limit, r.reason, r.status, r.approved_limit, r.review_note,
+            r.reviewed_by_label, r.created_at, r.reviewed_at
+     FROM fund_limit_requests r
+     JOIN users u ON u.id = r.user_id
+     WHERE r.user_id = ?
+     ORDER BY r.created_at DESC
+     LIMIT 1`,
+    userId
+  );
+
+  const activeAdminFunds = Number(countRow?.cnt ?? 0);
+  const { isUnlimited, maxFunds } = computeEffectiveFundLimit(
+    Number(userRow?.max_funds ?? DEFAULT_FREE_MAX_FUNDS),
+    userRow?.email
+  );
+  const canCreateMore = canAdminCreateAnotherFund(
+    activeAdminFunds,
+    Number(userRow?.max_funds ?? DEFAULT_FREE_MAX_FUNDS),
+    userRow?.email
+  );
+
+  return {
+    activeAdminFunds,
+    maxFunds,
+    isUnlimited,
+    canCreateMore,
+    latestRequest: latestRow ? mapFundLimitRequestRow(latestRow) : null,
+  };
+}
+
+export async function createFundLimitRequest(params: {
+  userId: string;
+  requestedLimit: number;
+  reason: string;
+}): Promise<
+  | { ok: true; quota: UserFundQuota }
+  | { ok: false; code: 'ALREADY_PENDING' | 'UNLIMITED' | 'LIMIT_NOT_HIGHER'; quota: UserFundQuota }
+> {
+  const now = new Date().toISOString();
+  const txResult = await withTransaction(async (tx) => {
+    await tx.run('UPDATE users SET max_funds = max_funds WHERE id = ?', params.userId);
+    const userRow = await tx.get<{ email: string; max_funds: number | string }>(
+      'SELECT email, max_funds FROM users WHERE id = ?',
+      params.userId
+    );
+    if (!userRow) {
+      return { ok: false as const, code: 'UNLIMITED' as const };
+    }
+    if (isSuperAdminEmail(userRow.email)) {
+      return { ok: false as const, code: 'UNLIMITED' as const };
+    }
+
+    const { maxFunds } = computeEffectiveFundLimit(Number(userRow.max_funds), userRow.email);
+    if (params.requestedLimit <= maxFunds) {
+      return { ok: false as const, code: 'LIMIT_NOT_HIGHER' as const };
+    }
+
+    const pendingRow = await tx.get<{ id: string }>(
+      "SELECT id FROM fund_limit_requests WHERE user_id = ? AND status = 'pending' LIMIT 1",
+      params.userId
+    );
+    if (pendingRow) {
+      return { ok: false as const, code: 'ALREADY_PENDING' as const };
+    }
+
+    await tx.run(
+      `INSERT INTO fund_limit_requests
+       (id, user_id, requested_limit, reason, status, approved_limit, review_note, reviewed_by_label, created_at, reviewed_at)
+       VALUES (?, ?, ?, ?, 'pending', NULL, '', '', ?, NULL)`,
+      `flr-${crypto.randomUUID()}`,
+      params.userId,
+      params.requestedLimit,
+      params.reason,
+      now
+    );
+
+    return { ok: true as const };
+  });
+
+  const quota = await getUserFundQuota(params.userId);
+  if (!txResult.ok) {
+    return { ok: false, code: txResult.code, quota };
+  }
+  return { ok: true, quota };
+}
+
+export async function listFundLimitRequestsForSuperAdmin(): Promise<FundLimitRequestRecord[]> {
+  const rows = await dbAll<LimitRequestJoinedRow>(
+    `SELECT r.id, r.user_id, u.name as user_name, u.email as user_email,
+            (SELECT COUNT(*) FROM funds f WHERE f.admin_id = r.user_id AND f.deleted_at IS NULL) as current_active_funds,
+            u.max_funds as current_max_funds,
+            r.requested_limit, r.reason, r.status, r.approved_limit, r.review_note,
+            r.reviewed_by_label, r.created_at, r.reviewed_at
+     FROM fund_limit_requests r
+     JOIN users u ON u.id = r.user_id
+     ORDER BY CASE WHEN r.status = 'pending' THEN 0 WHEN r.status = 'rejected' THEN 1 ELSE 2 END, r.created_at DESC`
+  );
+  return rows.map(mapFundLimitRequestRow);
+}
+
+export async function decideFundLimitRequest(params: {
+  requestId: string;
+  decision: 'approve' | 'reject';
+  approvedLimit?: number;
+  reviewNote: string;
+  actorLabel: string;
+}): Promise<
+  | {
+      ok: true;
+      targetUserId: string;
+      requests: FundLimitRequestRecord[];
+      auditLogs: AdminAuditLog[];
+    }
+  | { ok: false; code: 'NOT_FOUND' | 'ALREADY_DECIDED' | 'INVALID_LIMIT' }
+> {
+  const now = new Date().toISOString();
+  const txResult = await withTransaction(async (tx) => {
+    const reqRow = await tx.get<{
+      id: string;
+      user_id: string;
+      requested_limit: number | string;
+      reason: string;
+      status: FundLimitRequestStatus;
+      user_name: string;
+      user_email: string;
+      max_funds: number | string;
+    }>(
+      `SELECT r.id, r.user_id, r.requested_limit, r.reason, r.status, u.name as user_name, u.email as user_email, u.max_funds
+       FROM fund_limit_requests r
+       JOIN users u ON u.id = r.user_id
+       WHERE r.id = ?`,
+      params.requestId
+    );
+
+    if (!reqRow) {
+      return { ok: false as const, code: 'NOT_FOUND' as const };
+    }
+    if (reqRow.status !== 'pending') {
+      return { ok: false as const, code: 'ALREADY_DECIDED' as const };
+    }
+
+    const cleanNote = params.reviewNote.trim().slice(0, 300);
+
+    if (params.decision === 'approve') {
+      const requested = Number(reqRow.requested_limit);
+      const nextLimit =
+        params.approvedLimit !== undefined ? Number(params.approvedLimit) : requested;
+      if (!Number.isInteger(nextLimit) || nextLimit < 2 || nextLimit > 100) {
+        return { ok: false as const, code: 'INVALID_LIMIT' as const };
+      }
+
+      const finalMaxFunds = Math.max(Number(reqRow.max_funds ?? 1), nextLimit);
+      await tx.run('UPDATE users SET max_funds = ? WHERE id = ?', finalMaxFunds, reqRow.user_id);
+      await tx.run(
+        `UPDATE fund_limit_requests
+         SET status = 'approved', approved_limit = ?, review_note = ?, reviewed_by_label = ?, reviewed_at = ?
+         WHERE id = ?`,
+        finalMaxFunds,
+        cleanNote,
+        params.actorLabel,
+        now,
+        reqRow.id
+      );
+
+      await tx.run(
+        `INSERT INTO admin_audit_logs (id, action, target_fund_id, target_fund_name, actor_label, reason, created_at)
+         VALUES (?, 'approve_limit_request', ?, ?, ?, ?, ?)`,
+        `audit-${crypto.randomUUID()}`,
+        reqRow.user_id,
+        `${reqRow.user_name} (${reqRow.user_email}) · ${finalMaxFunds}`,
+        params.actorLabel,
+        cleanNote || reqRow.reason.slice(0, 180),
+        now
+      );
+    } else {
+      await tx.run(
+        `UPDATE fund_limit_requests
+         SET status = 'rejected', approved_limit = NULL, review_note = ?, reviewed_by_label = ?, reviewed_at = ?
+         WHERE id = ?`,
+        cleanNote,
+        params.actorLabel,
+        now,
+        reqRow.id
+      );
+
+      await tx.run(
+        `INSERT INTO admin_audit_logs (id, action, target_fund_id, target_fund_name, actor_label, reason, created_at)
+         VALUES (?, 'reject_limit_request', ?, ?, ?, ?, ?)`,
+        `audit-${crypto.randomUUID()}`,
+        reqRow.user_id,
+        `${reqRow.user_name} (${reqRow.user_email}) · ${reqRow.requested_limit}`,
+        params.actorLabel,
+        cleanNote || reqRow.reason.slice(0, 180),
+        now
+      );
+    }
+
+    return { ok: true as const, targetUserId: reqRow.user_id };
+  });
+
+  if (!txResult.ok) {
+    return txResult;
+  }
+
+  return {
+    ok: true,
+    targetUserId: txResult.targetUserId,
+    requests: await listFundLimitRequestsForSuperAdmin(),
+    auditLogs: await listAdminAuditLogs(50),
+  };
 }

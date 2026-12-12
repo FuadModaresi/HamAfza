@@ -133,9 +133,42 @@ export interface AdminFundOverview {
   verifiedCount: number;
 }
 
+export type FundLimitRequestStatus = 'pending' | 'approved' | 'rejected';
+
+export interface FundLimitRequestRecord {
+  id: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  currentActiveFunds: number;
+  currentMaxFunds: number;
+  requestedLimit: number;
+  reason: string;
+  status: FundLimitRequestStatus;
+  approvedLimit: number | null;
+  reviewNote: string;
+  reviewedByLabel: string;
+  createdAt: string;
+  reviewedAt: string | null;
+}
+
+export interface UserFundQuota {
+  activeAdminFunds: number;
+  maxFunds: number;
+  isUnlimited: boolean;
+  canCreateMore: boolean;
+  latestRequest: FundLimitRequestRecord | null;
+}
+
 export interface AdminAuditLog {
   id: string;
-  action: 'soft_delete' | 'restore' | 'hard_delete' | 'claim_passcode';
+  action:
+    | 'soft_delete'
+    | 'restore'
+    | 'hard_delete'
+    | 'claim_passcode'
+    | 'approve_limit_request'
+    | 'reject_limit_request';
   targetFundId: string;
   targetFundName: string;
   actorLabel: string;
