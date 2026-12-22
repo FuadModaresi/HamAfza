@@ -50,6 +50,7 @@ import {
 import { emitFundRealtimeEvent, registerSseClient } from './realtime.ts';
 import { DatabaseConfigError } from './dbClient.ts';
 import { generateAssistantReplyStream } from './ai.ts';
+import { sendSMSNotification } from './smsService.ts';
 import {
   buildLotteryCommitmentPayload,
   getEligibleCandidates,
@@ -832,6 +833,16 @@ export function createApiRouter() {
         targetUserIds: participants,
         actorUserId: req.user!.id,
       });
+
+      // Optional SMS notification with the invite code (no-op when gateway disabled).
+      if (result.invite.targetPhone) {
+        void sendSMSNotification({
+          to: result.invite.targetPhone,
+          message: `هم‌افزا: شما به صندوق «${fund?.name ?? ''}» دعوت شده‌اید. کد دعوت: ${result.invite.inviteCode}`,
+          priority: 'normal',
+          actorLabel: 'Invite System',
+        }).catch(() => {});
+      }
     })
   );
 
@@ -1188,6 +1199,17 @@ export function createApiRouter() {
         targetUserIds: participants,
         actorUserId: adminUserId,
       });
+
+      // Optional SMS notification to the draw winner (no-op when gateway disabled).
+      const winnerMember = fund.members.find((m) => m.userId === drawResult.winner.userId);
+      if (winnerMember?.phone) {
+        void sendSMSNotification({
+          to: winnerMember.phone,
+          message: `هم‌افزا: تبریک! شما برنده قرعه‌کشی صندوق «${fund.name}» به مبلغ ${potAmount} تومان شدید.`,
+          priority: 'high',
+          actorLabel: 'Draw System',
+        }).catch(() => {});
+      }
     })
   );
 
@@ -1523,6 +1545,70 @@ export function createApiRouter() {
         targetUserIds: participantsAfterRestore,
         actorUserId: req.user?.id,
       });
+    })
+  );
+
+  router.get(
+    '/sms/status',
+    requireAuth,
+    asyncHandler<AuthedRequest>(async (_req, res) => {
+      res.json({
+        enabled: process.env.SMS_GATEWAY_ENABLED === 'true',
+        provider: (process.env.SMS_GATEWAY_PROVIDER || 'twinsms').trim().toLowerCase(),
+      });
+    })
+  );
+
+  router.post(
+    '/sms/send',
+    requireAuth,
+    asyncHandler<AuthedRequest>(async (req, res) => {
+      const { to, message, priority = 'normal' } = req.body ?? {};
+
+      const cleanTo = typeof to === 'string' ? to.trim() : '';
+      const cleanMessage = typeof message === 'string' ? message.slice(0, 480).trim() : '';
+
+      if (!cleanTo) {
+        res.status(400).json({ error: 'شماره تلفن مقصد الزامی است.' });
+        return;
+      }
+      if (!cleanMessage) {
+        res.status(400).json({ error: 'متن پیام نمی‌تواند خالی باشد.' });
+        return;
+      }
+
+      const result = await sendSMSNotification({
+        to: cleanTo,
+        message: cleanMessage,
+        priority,
+        actorLabel: req.user?.name || 'HamAfza System',
+      });
+
+      if (!result.ok) {
+        const statusMap: Record<typeof result.code, { status: number; message: string }> = {
+          GATEWAY_DISABLED: {
+            status: 423,
+            message: 'پورت SMS غیرفعال است. از تنظیمات سرور فعال کنید (SMS_GATEWAY_ENABLED=true).',
+          },
+          UNSUPPORTED_PROVIDER: {
+            status: 501,
+            message: `مزود فعلی پشتیبانی نمی‌شود: ${result.provider}. لطفاً از twinsms یا twilio استفاده کنید.`,
+          },
+          AUTH_FAILED: { status: 401, message: 'خطای احراز هویت با مزود SMS.' },
+          API_QUOTA_EXCEEDED: { status: 429, message: 'سقف API مزود فرا رسیده است.' },
+          RATE_LIMITED: { status: 429, message: 'ارسال پیام‌ها بسیار سریع انجام شد.' },
+          MESSAGE_TOO_LONG: { status: 400, message: 'پیام از سقف کاراکتر مزود تجاوز کرده است.' },
+          PHONE_NUMBER_INVALID: { status: 400, message: 'شماره تلفن مقصد معتبر نیست.' },
+          NETWORK_ERROR: { status: 502, message: 'ارتباط با سرور مزود ناموفق بود.' },
+        };
+
+        res
+          .status(statusMap[result.code]?.status || 500)
+          .json({ error: statusMap[result.code]?.message || 'خطای نامشخص در ارسال SMS' });
+        return;
+      }
+
+      res.json(result.data);
     })
   );
 

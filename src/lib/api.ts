@@ -346,4 +346,12 @@ export const api = {
         body: JSON.stringify({ reason: reason || '' }),
       }
     ),
+
+  sendSms: (payload: { to: string; message: string; priority?: string }) =>
+    request<{ id: string; status: string; to: string; timestamp: string }>('/api/sms/send', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getSmsStatus: () => request<{ enabled: boolean; provider: string }>('/api/sms/status'),
 };
